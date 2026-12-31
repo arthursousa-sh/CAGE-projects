@@ -3,7 +3,7 @@
   "reveal.title": "Este é você",
   "reveal.record": "Cartel amador",
   "reveal.axis.striking": "Trocação",
-  "reveal.axis.grappling": "Agarrada",
+  "reveal.axis.grappling": "Grappling",
   "reveal.axis.durability": "Resistência",
   "reveal.axis.mind": "Mental",
   "reveal.you": "Você",
@@ -12,5 +12,5 @@
   "reveal.weakness": "Ponto fraco explorável:",
   "reveal.weakness.none": "Nenhum evidente por enquanto",
   "reveal.begin": "Começar a carreira profissional",
-  "reveal.redo": "Refazer a montagem"
+  "reveal.redo": "Refazer a origem"
 }

@@ -26,7 +26,7 @@
   "content.descriptor.pressure-striker": "Trocador de pressão",
   "content.descriptor.technician": "Técnico",
   "content.descriptor.chain-wrestler": "Encadeia quedas",
-  "content.descriptor.top-control-grinder": "Esmaga por cima",
+  "content.descriptor.top-control-grinder": "Amassa por cima",
   "content.descriptor.front-runner": "Começa forte",
   "content.descriptor.late-rounds-grinder": "Cresce nos rounds finais",
   "content.descriptor.granite": "Queixo de granito",
@@ -46,8 +46,8 @@
   "content.nationality.Ireland": "Irlanda",
   "content.nationality.Poland": "Polônia",
 
-  "content.cut.clean": "Corte limpo",
-  "content.cut.botched": "Corte malfeito",
+  "content.cut.clean": "Corte de peso limpo",
+  "content.cut.botched": "Corte de peso malfeito",
 
   "content.bodyPart.hand": "mão",
   "content.bodyPart.foot": "pé",

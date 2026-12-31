@@ -10,9 +10,9 @@
   "settings.tips": "Dicas de gesto",
   "settings.tips.reset": "Rever dicas",
   "settings.speed": "Velocidade da reprodução",
-  "settings.commentary": "Comentário",
-  "settings.commentary.offLabel": "Desligado",
-  "settings.commentary.offNote": "A luta passa só na fita: todos os eventos, sem comentaristas.",
+  "settings.commentary": "Narração",
+  "settings.commentary.offLabel": "Desligada",
+  "settings.commentary.offNote": "A luta aparece só no registro: todos os eventos, sem narração.",
   "settings.keyboard.title": "Teclado",
   "settings.keyboard.caption": "? em qualquer tela",
   "settings.save.title": "Salvamento",
@@ -20,7 +20,7 @@
   "settings.save.warning": "Isto apaga sua carreira deste aparelho. Não pode ser desfeito. As configurações são mantidas.",
   "settings.save.confirm": "Sim, apagar",
   "settings.save.cancel": "Cancelar",
-  "settings.save.wipe": "Apagar salvamento…",
+  "settings.save.wipe": "Apagar carreira salva…",
   "settings.opt.system": "Seguir o sistema",
   "settings.opt.reduce": "Reduzido",
   "settings.opt.full": "Completo",
@@ -29,6 +29,6 @@
   "settings.opt.fast": "Rápida",
   "settings.opt.large": "Grande",
   "settings.opt.larger": "Maior",
-  "settings.opt.on": "Ligado",
-  "settings.opt.off": "Desligado"
+  "settings.opt.on": "Ligada",
+  "settings.opt.off": "Desligada"
 }

@@ -1496,6 +1496,7 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 
 - **Not seen in the browser:** working a cut between rounds. No cut happened in the driver's runs; it is covered by unit tests.
 - **For the playtest to judge:** fight length, whether the gestures matter enough (perfect and worst play differ by 7-14 points between equals), and how the swipe cue feels.
+- **pt-BR first pass (2026-12-31), ahead of the native-speaker review, which stays open:** every menu string and all 537 fight-night lines read; 31 strings and 30 lines corrected, text only. Three kinds of error: wrong meaning (`Finalizações` counted knockouts too, but in Brazilian MMA it means submissions, so it is now `Via rápida`; a corner line read as "I'd rather you got hit"), lines that could contradict the fight (three finish lines assumed a standing knockout, though ground strikes also end fights), and calques.
 - Rulings and deferred minors: `docs/superpowers/reviews/2026-12-07-m9-rulings.md`.
 
 ---

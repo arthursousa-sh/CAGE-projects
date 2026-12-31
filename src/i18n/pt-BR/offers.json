@@ -1,7 +1,7 @@
 {
   "offers.eyebrow": "Marcação de lutas",
   "offers.title": "O card",
-  "offers.going.title": "Na entrada",
+  "offers.going.title": "Como você chega",
   "offers.going.caption": "Semana {week}",
   "offers.tier": "Card",
   "offers.yourRanking": "Seu ranking",
@@ -10,7 +10,7 @@
   "offers.cap.retire": "Aposente-se, e a ficha da carreira é sua para guardar.",
   "offers.careerCard": "Ficha da carreira",
   "offers.injury.body": "Ninguém marca luta com uma lesão aberta: {part}. O matchmaker volta a ligar quando o médico liberar, em até {weeks}.",
-  "offers.injury.advice": "Cada semana de camp desconta uma semana da lesão, seja qual for o uso da energia. Descansar ainda devolve saúde por cima.",
+  "offers.injury.advice": "Cada semana de camp desconta uma semana da lesão, seja qual for o uso da energia. Descansar ainda recupera saúde.",
   "offers.goCamp": "Ir para o camp",
   "offers.weeks.one": "{count} semana",
   "offers.weeks.other": "{count} semanas",
