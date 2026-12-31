@@ -33,6 +33,24 @@ const BASE_URL = process.env.BASE_URL || 'http://localhost:5173';
 const SHOT_DIR = process.env.SHOT_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots');
 
 fs.mkdirSync(SHOT_DIR, { recursive: true });
+
+/**
+ * The merged pt-BR catalogs, read straight from the JSON the app imports, so a
+ * selector for a converted screen is written as T('key') and cannot drift from
+ * the copy. `vars` fills {placeholders} the way the app's `t` does.
+ */
+const CATALOG_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'src', 'i18n', 'pt-BR');
+const CATALOG = {};
+for (const file of fs.readdirSync(CATALOG_DIR).filter((f) => f.endsWith('.json')).sort()) {
+  Object.assign(CATALOG, JSON.parse(fs.readFileSync(path.join(CATALOG_DIR, file), 'utf8')));
+}
+function T(key, vars = {}) {
+  if (!Object.prototype.hasOwnProperty.call(CATALOG, key)) throw new Error(`driver: missing catalog key "${key}"`);
+  return CATALOG[key].replace(/\{(\w+)\}/g, (_m, name) => String(vars[name]));
+}
+/** First word of the chargen step counter ("Momento 1 de 6") and of the daily stamp. */
+const MOMENT = T('chargen.moment', { n: '', total: '' }).split(' ')[0];
+const DAILY_WORD = T('app.daily', { date: '' }).split(' ')[0];
 let shotN = 0;
 async function shot(page, label) {
   shotN++;
@@ -135,7 +153,7 @@ async function goHub(p) {
     // Loop 8.2: the title's continue. Ahead of the generic hub-link selector
     // because the title renders no `a[href="#/hub"]` at all — it resumes
     // through the resolver, so there is no hash to match on.
-    '#title-screen button:has-text("Continue career")',
+    `#title-screen button:has-text("${T('title.continue')}")`,
     'a[href="#/hub"]',
   ];
   for (const selector of exits) {
@@ -177,7 +195,7 @@ async function startRun(p, which = 'skip') {
     await p.waitForSelector('#chargen-wrapper', { timeout: 10_000 });
     return;
   }
-  const label = which === 'daily' ? "Today's prospect" : 'Skip: random prospect';
+  const label = which === 'daily' ? T('newrun.daily.cta') : T('newrun.skip.cta');
   await p.click(`#new-run-screen button:has-text("${label}")`);
   await p.waitForSelector('#career-screen', { timeout: 10_000 });
 }
@@ -204,15 +222,36 @@ async function resolveCampWeek(p) {
     await divider.focus();
     await p.keyboard.press('ArrowRight');
   }
-  await p.click('#camp-screen button:has-text("Resolve week")');
+  await p.click(`#camp-screen button:has-text("${T('camp.resolve')}")`);
+}
+
+// Take a bout to its end. A bout resumed after its last beat (a round-one
+// finish, say) is already over and its skip button is disabled, so only click
+// while there is something left to skip.
+async function skipBout(p) {
+  const skip = p.locator(`#fight-screen button:has-text("${T('fight.skip')}")`).first();
+  const done = p.locator(`#fight-screen button:has-text("${T('fight.result')}")`);
+  await skip.or(done).first().waitFor({ timeout: 10_000 });
+  if ((await done.count()) > 0) return;
+  await skip.click().catch(async (error) => {
+    if ((await done.count()) === 0) throw error;
+  });
 }
 
 async function skipWalkout(p) {
-  const walkout = await p.locator('[class*="Walkout"], [class*="walkout"]').count();
-  if (walkout > 0) {
+  // A data attribute, not a class: production class names are hashed, so the
+  // old class selector never matched and the "next click" ate the walkout.
+  if ((await p.locator('[data-walkout]').count()) > 0) {
     await p.keyboard.press('Escape');
-    await p.waitForTimeout(120);
+    await p.waitForSelector('[data-walkout]', { state: 'detached', timeout: 5_000 });
   }
+}
+
+/** Loop 9.14: a new bout waits on its game plan. Take "Automático" if asked. */
+async function pickPlan(p) {
+  await skipWalkout(p);
+  const auto = p.locator('[data-sheet="plan"] [data-auto]');
+  if ((await auto.count()) > 0) await auto.click();
 }
 
 /**
@@ -227,7 +266,7 @@ async function skipWalkout(p) {
  * is a loud failure rather than a silent skip.
  */
 async function acceptAFight(p, { slot = 0 } = {}) {
-  const resume = p.locator('#career-screen button:has-text("Back to the bout")');
+  const resume = p.locator(`#career-screen button:has-text("${T('hub.backToBout')}")`);
   if ((await resume.count()) > 0) {
     await resume.first().click();
   } else {
@@ -246,11 +285,11 @@ async function acceptAFight(p, { slot = 0 } = {}) {
     // stale. An injury is that next change, and one rest loop is what keeps it
     // from being seven.
     for (let rest = 0; rest < 12; rest++) {
-      if ((await p.locator('#offers-screen button:has-text("Take the fight")').count()) > 0) break;
+      if ((await p.locator(`#offers-screen button:has-text("${T('offers.accept')}")`).count()) > 0) break;
       const why = (await p.textContent('#offers-screen')).replace(/\s+/g, ' ');
       // Only an injury is waited out. The fight cap is career-over, and resting
       // against it would spin twelve times and then fail for the wrong reason.
-      if (!/has not healed|medical clears/i.test(why)) break;
+      if (!/lesão aberta|médico liberar/i.test(why)) break;
       await resolveCampWeek(p);
       await p.waitForTimeout(300);
       await goHub(p);
@@ -258,7 +297,7 @@ async function acceptAFight(p, { slot = 0 } = {}) {
       await p.waitForSelector('#offers-screen', { timeout: 10_000 });
     }
 
-    const take = p.locator('#offers-screen button:has-text("Take the fight")');
+    const take = p.locator(`#offers-screen button:has-text("${T('offers.accept')}")`);
     await take.nth(slot).click();
   }
   await p.waitForSelector('#fight-screen', { timeout: 15_000 });
@@ -286,7 +325,7 @@ async function playFight(p) {
   // check whose failure mode is silence is not a check. Hence the
   // `fightsPlayed > 0` assertion at the call site — a fight that should have
   // happened and did not is a FAIL rather than a shrug.
-  const resume = p.locator('#career-screen button:has-text("Back to the bout")');
+  const resume = p.locator(`#career-screen button:has-text("${T('hub.backToBout')}")`);
   if ((await resume.count()) > 0 && !(await resume.first().isDisabled())) {
     await resume.first().click();
   } else {
@@ -296,7 +335,7 @@ async function playFight(p) {
     const onSlate = await p.waitForSelector('#offers-screen', { timeout: 10_000 })
       .then(() => true).catch(() => false);
     if (!onSlate) return false;
-    const take = p.locator('#offers-screen button:has-text("Take the fight")').first();
+    const take = p.locator(`#offers-screen button:has-text("${T('offers.accept')}")`).first();
     if ((await take.count()) === 0) {
       // Loop 8.6: no takeable offer is TWO states now, and they must be told
       // apart or a run stops early and reports the wrong reason.
@@ -311,7 +350,7 @@ async function playFight(p) {
       // because a loop that rested against the fight cap would spin 40 times
       // and then report a career that never ended.
       const why = (await p.textContent('#offers-screen')).replace(/\s+/g, ' ');
-      if (/has not healed|medical clears/i.test(why)) {
+      if (/lesão aberta|médico liberar/i.test(why)) {
         await resolveCampWeek(p);
         await p.waitForTimeout(300);
         await goHub(p);
@@ -324,9 +363,9 @@ async function playFight(p) {
   }
   await p.waitForSelector('#fight-screen', { timeout: 10_000 });
   await skipWalkout(p);
-  await p.click('#fight-screen button:has-text("Skip to end")');
-  await p.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
-  await p.click('#fight-screen button:has-text("Result")');
+  await skipBout(p);
+  await p.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
+  await p.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   await p.waitForSelector('#aftermath-screen', { timeout: 10_000 });
   await p.click('#aftermath-screen a[href="#/hub"] button, #aftermath-screen a[href="#/card"] button');
   // Wait for the destination to actually mount rather than for 150ms and hope.
@@ -355,8 +394,13 @@ function assertGate(ok, label, detail) {
 // renderer outright until it is launched with `--single-process --no-zygote`.
 // Empty by default, so CI and every other machine launch exactly as before and
 // the driver stays one script rather than one per environment.
+//
+// `CHROMIUM_PATH` is its twin for a host whose Playwright browser cache holds a
+// different build than this `playwright` version pins — point it at any recent
+// Chromium binary instead of downloading the pinned one. Unset by default.
 const browser = await chromium.launch({
   args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(' ') : [],
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
 });
 const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
 const page = await context.newPage();
@@ -369,12 +413,168 @@ const consoleErrors = [];
  * fails the gate it is supposed to fail.
  */
 function isDriverNoise(msg) {
-  return (msg.location()?.url || '').includes('__driver-fixture');
+  const url = msg.location()?.url || '';
+  // Loop 8.8: a full Chrome binary (CHROMIUM_PATH) requests `/favicon.ico` at
+  // the ORIGIN ROOT for the fixture document's 404 page; the headless shell
+  // never does. The app's own icon is `favicon.svg` under the base path, so a
+  // root `/favicon.ico` is the fixture's request, never the game's.
+  return url.includes('__driver-fixture') || new URL(url || 'about:blank').pathname === '/favicon.ico';
 }
 page.on('console', (msg) => {
   if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push(msg.text());
 });
 page.on('pageerror', (err) => consoleErrors.push('PAGEERROR: ' + String(err)));
+
+// --- fight-night helpers, shared by the Loop 9.14 gate and the pace mode ------
+
+const PAD = '[data-sheet="gesture"] [data-gesture]';
+const CARDS = 'button:not([data-cut]):not([data-cut-confirm]):not([data-change-plan]):not([data-auto]):not([data-skip])';
+
+const openContext = async (options) => {
+  const ctx = await browser.newContext(options);
+  const p = await ctx.newPage();
+  p.on('console', (msg) => { if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push('9.14: ' + msg.text()); });
+  p.on('pageerror', (err) => consoleErrors.push('9.14 PAGEERROR: ' + String(err)));
+  return { ctx, p };
+};
+const boutOf = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('cage:save') ?? 'null')?.career?.activeBout ?? null);
+const stateOf = (p) => p.evaluate((resultWord) => {
+  const sheet = document.querySelector('[data-sheet]');
+  return {
+    sheet: sheet?.getAttribute('data-sheet') ?? null,
+    index: Number(sheet?.getAttribute('data-prompt-index') ?? -1),
+    round: Number(sheet?.getAttribute('data-round') ?? 0),
+    result: [...document.querySelectorAll('#fight-screen button')].some((b) => b.innerText.trim() === resultWord),
+    walkout: document.querySelector('[data-walkout]') !== null,
+  };
+}, T('fight.result'));
+
+/** Execute the open gesture pad by reading its spec, as a skilled player would. */
+const answerPrompt = async (p, cdp, mode) => {
+  await p.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('data-phase') === 'running', PAD);
+  const spec = await p.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const box = el.getBoundingClientRect();
+    return {
+      ...Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name.slice(5), a.value])),
+      x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y, height: box.height,
+      focused: document.activeElement === el,
+      tip: el.querySelector('[data-tip]') !== null,
+    };
+  }, PAD);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const startedAt = Number(spec['started-at']);
+  const waitUntil = (ms) => p.waitForFunction(([s, t]) => performance.now() - s >= t, [startedAt, ms], { polling: 'raf' });
+  if (spec.gesture === 'tap') {
+    const period = Number(spec['period-ms']);
+    const target = (Number(spec['zone-start']) + Number(spec['zone-width']) / 2) * period;
+    const elapsed = await p.evaluate((s) => performance.now() - s, startedAt);
+    let at = Math.floor(elapsed / period) * period + target;
+    if (at - elapsed < 80) at += period;
+    await waitUntil(at - 20);
+    if (mode === 'keyboard') await p.keyboard.press(' ');
+    else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
+  } else if (spec.gesture === 'swipe') {
+    await waitUntil(Number(spec['cue-at']) + 40);
+    const dir = spec.direction;
+    if (mode === 'keyboard') await p.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[dir]);
+    else {
+      const [dx, dy] = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
+      await touch('touchStart', spec.x, spec.y);
+      await touch('touchMove', spec.x + dx / 2, spec.y + dy / 2);
+      await touch('touchMove', spec.x + dx, spec.y + dy);
+      await touch('touchEnd', spec.x + dx, spec.y + dy);
+    }
+  } else if (spec.gesture === 'hold') {
+    const held = Number(spec['charge-ms']) * (Number(spec['sweet-start']) + Number(spec['sweet-width']) / 2);
+    if (mode === 'keyboard') { await p.keyboard.down(' '); await p.waitForTimeout(held); await p.keyboard.up(' '); }
+    else { await touch('touchStart', spec.x, spec.y); await p.waitForTimeout(held); await touch('touchEnd', spec.x, spec.y); }
+  } else if (spec.gesture === 'mash') {
+    for (let i = 0; i < Number(spec['taps-needed']); i++) {
+      if (mode === 'keyboard') await p.keyboard.press(' ');
+      else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
+      await p.waitForTimeout(25);
+    }
+  }
+  await p.waitForSelector('[data-sheet="gesture"]', { state: 'detached', timeout: 8_000 });
+  return spec;
+};
+
+/** Press the first choice on the open panel. */
+const choose = async (p, mode) => {
+  if (mode === 'touch') {
+    await p.locator(`[data-sheet] ${CARDS}`).first().tap();
+    return;
+  }
+  // The sheet takes focus when it opens, so Tab walks its controls.
+  for (let i = 0; i < 4; i++) {
+    await p.keyboard.press('Tab');
+    const onCard = await p.evaluate((sel) => document.activeElement?.matches(sel) ?? false, `[data-sheet] ${CARDS}`);
+    if (onCard) break;
+  }
+  await p.keyboard.press('Enter');
+};
+
+/**
+ * Loop 9.17: wall time from the plan picker to "Resultado", at the default
+ * playback speed, for a player who decides in 1.5s and then performs each
+ * gesture at its ideal point. `distance` makes both a hard-to-finish fighter,
+ * which is the longest the tier can run.
+ */
+async function timeFight(p, cdp, tier, { distance = false } = {}) {
+  await coldOpen(p);
+  await p.waitForSelector('#title-screen');
+  await startRun(p, 'skip');
+  await acceptAFight(p);
+  await p.goto(FIXTURE_DOC);
+  await p.evaluate(([tier, distance]) => {
+    const save = JSON.parse(localStorage.getItem('cage:save'));
+    save.career.activeBout.tier = tier;
+    if (distance) Object.assign(save.career.player.attributes, { chin: 99, cardio: 99, power: 20 });
+    localStorage.setItem('cage:save', JSON.stringify(save));
+  }, [tier, distance]);
+  await p.goto(BASE_URL + '/#/fight');
+  await p.waitForSelector('#fight-screen');
+  await skipWalkout(p);
+  await p.waitForSelector('[data-sheet="plan"]');
+  const start = Date.now();
+  let prompts = 0;
+  while (Date.now() - start < 900_000) {
+    const now = await stateOf(p);
+    if (now.result) break;
+    if (now.sheet === 'gesture') await answerPrompt(p, cdp, 'touch');
+    else if (now.sheet) {
+      if (now.sheet === 'prompt') prompts += 1;
+      await p.waitForTimeout(1500);
+      await choose(p, 'touch');
+    } else await p.waitForTimeout(200);
+  }
+  const seconds = (Date.now() - start) / 1000;
+  await p.waitForTimeout(700);
+  const bout = await boutOf(p);
+  return { seconds, prompts, rounds: bout.roundsRevealed, finished: (await stateOf(p)).result };
+}
+
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+
+// `PACE=1` measures fight length per tier and skips every other gate.
+if (process.env.PACE) {
+  const ceilings = { prelim: 150, main: 270, title: 480 };
+  await Promise.all(Object.entries(ceilings).map(async ([tier, ceiling]) => {
+    const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+    const cdp = await ctx.newCDPSession(p);
+    for (const distance of [false, false, false, true]) {
+      const run = await timeFight(p, cdp, tier, { distance });
+      assertGate(run.finished && run.seconds <= ceiling, `9.17 ${tier}${distance ? ' (distance)' : ''}: <= ${clock(ceiling)}`,
+        `${clock(run.seconds)}, ${run.rounds} round(s), ${run.prompts} prompt(s)`);
+    }
+    await ctx.close();
+  }));
+  console.log('CONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors));
+  await browser.close();
+  process.exit(process.exitCode ?? 0);
+}
+
 
 await coldOpen(page);
 // Loop 8.2: a cold open lands on the TITLE now, not on the career file's
@@ -400,18 +600,18 @@ if (hasDigits) {
 }
 
 // Cycle a couple of features and randomize once, then confirm the face.
-await page.click('#chargen-wrapper button[aria-label^="Next"]');
-await page.click('#chargen-wrapper button:has-text("Randomize")');
+await page.click(`#chargen-wrapper button[aria-label$="${T('chargen.editor.next', { label: '' })}"]`);
+await page.click(`#chargen-wrapper button:has-text("${T('chargen.editor.randomize')}")`);
 await shot(page, 'chargen-portrait-edited');
-await page.click('#chargen-wrapper button:has-text("Confirm face")');
+await page.click(`#chargen-wrapper button:has-text("${T('chargen.editor.confirm')}")`);
 // Loop 6.7: the moment step counter is Sheet's caption span, not a <p> — the
 // text itself ("Moment N of M") is unchanged.
-await page.waitForSelector('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+await page.waitForSelector(`#chargen-wrapper [class*="caption"]:has-text("${MOMENT}")`);
 await shot(page, 'chargen-moment-1');
 
 for (let i = 0; i < 6; i++) {
   const momentText = await page
-    .textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")')
+    .textContent(`#chargen-wrapper [class*="caption"]:has-text("${MOMENT}")`)
     .catch(() => null);
   console.log('moment progress:', momentText);
   const buttons = page.locator('#chargen-wrapper section button');
@@ -426,7 +626,7 @@ const revealVisible = await page.locator('#reveal-screen').count();
 console.log('reveal screen visible:', revealVisible > 0);
 if (revealVisible > 0) {
   await shot(page, 'reveal-screen');
-  await page.click('#reveal-screen button:has-text("Begin pro career")');
+  await page.click(`#reveal-screen button:has-text("${T('reveal.begin')}")`);
 }
 await page.waitForSelector('#career-screen');
 await shot(page, 'career-after-chargen');
@@ -482,7 +682,7 @@ if (legendTotal > 10 + 1e-9 || legendValues.length !== 5) {
   console.log('CAMP BUDGET-CANNOT-EXCEED CHECK PASS: sum', legendTotal, 'never exceeds the budget');
 }
 
-await page.click('#camp-screen button:has-text("Resolve week")');
+await page.click(`#camp-screen button:has-text("${T('camp.resolve')}")`);
 await page.waitForTimeout(100);
 await shot(page, 'camp-after-resolve');
 
@@ -527,7 +727,7 @@ let fightsPlayed = 0;
 // on a camp week healing an injury that blocks the slate (§16.3 row 9), and a
 // loop that counted those as fights would stop short of six.
 for (let i = 0; i < 20 && fightsPlayed < 6; i++) {
-  const retired = await page.locator('#career-screen:has-text("Career over")').count();
+  const retired = await page.locator(`#career-screen:has-text("${T('hub.over')}")`).count();
   if (retired > 0) { console.log('retired early at fight', i); break; }
   const played = await playFight(page);
   if (played === false) break;
@@ -570,6 +770,7 @@ console.log('--- fight night, reached from the hub (Loop 7.16) ---');
 await goHub(page);
 await acceptAFight(page);
 await page.waitForSelector('#fight-screen');
+await pickPlan(page);
 await shot(page, 'fight-screen-start');
 await page.waitForTimeout(4500);
 await shot(page, 'fight-screen-playing');
@@ -729,9 +930,9 @@ console.log('\n--- illegal and unknown routes resolve ---');
   // was unobservable.
   const routeCases = [
     { hash: '#/garbage', expectId: '#title-screen', why: 'an unknown route resolves to the title, not the hub it typed' },
-    // Loop 8.6 built `#/ladder`, so the tripwire moves to `#/settings` (8.8) —
-    // the last row of §16.3 with no screen behind it.
-    { hash: '#/settings', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    // Loop 8.8 built `#/settings`, the last row of §16.3; the tripwire that
+    // stood here through 8.2-8.7 becomes the row's own check.
+    { hash: '#/settings', expectId: '#settings-screen', why: '§16.3 row 15: built in Loop 8.8, and always legal' },
     { hash: '#/offers', expectId: '#offers-screen', why: '§16.3 row 9: built in Loop 8.5, and legal with a live career' },
     { hash: '#/ladder', expectId: '#ladder-screen', why: '§16.3 row 13: built in Loop 8.6, and legal with a live career' },
     { hash: '#/new', expectId: '#new-run-screen', why: '§16.3 row 2: built in Loop 8.3, and legal with a career too' },
@@ -821,17 +1022,17 @@ console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
 
   // Row 3: the portrait step leaves chargen entirely ("← new run (abandons)").
   assertGate(
-    (await page.locator('#chargen-wrapper button:has-text("New run")').count()) > 0,
+    (await page.locator(`#chargen-wrapper button:has-text("${T('chargen.back.new')}")`).count()) > 0,
     'the portrait step renders a back path (§16.3 row 3)',
   );
 
-  await page.click('#chargen-wrapper button:has-text("Confirm face")');
-  await page.waitForSelector('#chargen-wrapper [class*="caption"]:has-text("Moment")');
-  const momentOne = await page.textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+  await page.click(`#chargen-wrapper button:has-text("${T('chargen.editor.confirm')}")`);
+  await page.waitForSelector(`#chargen-wrapper [class*="caption"]:has-text("${MOMENT}")`);
+  const momentOne = await page.textContent(`#chargen-wrapper [class*="caption"]:has-text("${MOMENT}")`);
 
   // Row 4 at moment 1: back returns to the portrait step, not out of chargen.
   assertGate(
-    (await page.locator('#chargen-wrapper button:has-text("The mirror")').count()) > 0,
+    (await page.locator(`#chargen-wrapper button:has-text("${T('chargen.back.mirror')}")`).count()) > 0,
     'moment 1 steps back to the portrait, not out of chargen (§16.3 row 4)',
   );
 
@@ -839,14 +1040,14 @@ console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
   // the first OPTION button — index 0 is the back control itself.
   await page.locator('#chargen-wrapper section button').first().click();
   await page.waitForTimeout(150);
-  const momentTwo = await page.textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")');
-  const stepBack = page.locator('#chargen-wrapper button:has-text("Previous moment")').first();
+  const momentTwo = await page.textContent(`#chargen-wrapper [class*="caption"]:has-text("${MOMENT}")`);
+  const stepBack = page.locator(`#chargen-wrapper button:has-text("${T('chargen.back.previous')}")`).first();
   const canStepBack = (await stepBack.count()) > 0;
   assertGate(canStepBack, 'moment 2 offers a step back to moment 1 (§16.3 row 4)');
   if (canStepBack) {
     await stepBack.click();
     await page.waitForTimeout(150);
-    const momentAfter = await page.textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+    const momentAfter = await page.textContent(`#chargen-wrapper [class*="caption"]:has-text("${MOMENT}")`);
     assertGate(
       momentAfter === momentOne && momentAfter !== momentTwo,
       'stepping back re-asks the previous moment',
@@ -874,9 +1075,9 @@ console.log('\n--- the one exception, and that it stays the only one ---');
 
   // The exception is scoped to a LIVE bout: finishing it hands the player on to
   // the aftermath, which does have one.
-  await page.click('#fight-screen button:has-text("Skip to end")');
-  await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10000 });
-  await page.click('#fight-screen button:has-text("Result")');
+  await skipBout(page);
+  await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10000 });
+  await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   await page.waitForSelector('#aftermath-screen', { timeout: 10000 });
   const aftermathExits = await page.locator('#aftermath-screen a[href^="#/"]').count();
   assertGate(aftermathExits > 0, 'the aftermath hands the player back (§16.3 row 12)', aftermathExits + ' links');
@@ -938,14 +1139,14 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // 1. No save — a first run. Loop 8.3 moved §9.3's three paths off the title
   //    and onto `#/new`, so what the title owes is a way TO them; the paths
   //    themselves are checked on their own screen in the 8.3 gate below.
-  await titleBranchShot('no-save', null, /New career/);
+  await titleBranchShot('no-save', null, new RegExp(T('title.new')));
   assertGate(
     (await page.locator('#title-screen a[href="#/new"]').count()) > 0,
     '§16.3 row 1: the title offers a way to the new-run screen',
   );
 
   // 2. Discarded — the hand-written envelope the loop names. Version 2 against a
-  //    SAVE_VERSION of 10: a save from an older build, which is the realistic
+  //    SAVE_VERSION of 11: a save from an older build, which is the realistic
   //    shape of this failure rather than a corrupted byte.
   await titleBranchShot(
     'discarded',
@@ -957,7 +1158,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
         );
       });
     },
-    /could not be read/,
+    new RegExp(T('title.discarded.title')),
   );
   const discardedText = await page.textContent('#title-screen');
   assertGate(
@@ -981,10 +1182,10 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   await page.reload();
   await page.waitForSelector('#title-screen', { timeout: 10_000 });
   const inProgress = await page.textContent('#title-screen');
-  assertGate(/Career in progress/.test(inProgress), 'title branch "in-progress" renders its own copy');
+  assertGate(inProgress.includes(T('title.progress.title')), 'title branch "in-progress" renders its own copy');
   // "Continue" names what it resumes: the record and the week are on the screen.
   assertGate(
-    /Week \d+/.test(inProgress),
+    new RegExp(T('common.week', { n: '\\d+' })).test(inProgress),
     'the in-progress branch says which week it resumes',
     inProgress.replace(/\s+/g, ' ').slice(0, 90),
   );
@@ -999,7 +1200,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
 
   // 3b. "Continue" resumes at the correct screen VIA resolveRoute — the loop's
   //     third verify, checked by clicking rather than by reading the resolver.
-  await page.click('#title-screen button:has-text("Continue career")');
+  await page.click(`#title-screen button:has-text("${T('title.continue')}")`);
   const resumedHub = await page
     .waitForSelector('#career-screen', { timeout: 10_000 })
     .then(() => true)
@@ -1018,19 +1219,19 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     await page.waitForSelector('#title-screen', { timeout: 10_000 });
     const boutText = await page.textContent('#title-screen');
     assertGate(
-      /Back to the bout/.test(boutText),
+      boutText.includes(T('title.backToBout')),
       'the title names a live bout rather than offering a generic continue',
     );
-    await page.click('#title-screen button:has-text("Back to the bout")');
+    await page.click(`#title-screen button:has-text("${T('title.backToBout')}")`);
     const resumedFight = await page
       .waitForSelector('#fight-screen', { timeout: 10_000 })
       .then(() => true)
       .catch(() => false);
     assertGate(resumedFight, "'continue' with a live bout resumes at fight night, via resolveRoute");
     await skipWalkout(page);
-    await page.click('#fight-screen button:has-text("Skip to end")');
-    await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 15_000 });
-    await page.click('#fight-screen button:has-text("Result")');
+    await skipBout(page);
+    await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 15_000 });
+    await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
     await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
     await goHub(page);
   }
@@ -1042,7 +1243,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     // `playFight` leaves on the hub or, at retirement, on the card — so come
     // back to the hub before reading the retirement stamp off it.
     await goHub(page);
-    const retiredNow = await page.locator('#career-screen:has-text("Career over")').count();
+    const retiredNow = await page.locator(`#career-screen:has-text("${T('hub.over')}")`).count();
     if (retiredNow > 0) break;
     // Loop 8.6: `'rested'` is a camp week spent healing, not a bout. The budget
     // is raised because a full career now costs rest weeks on top of fights.
@@ -1054,13 +1255,13 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   await page.waitForSelector('#title-screen', { timeout: 10_000 });
   const finishedText = await page.textContent('#title-screen');
   assertGate(
-    /Career closed/.test(finishedText),
+    finishedText.includes(T('title.closed.title')),
     'title branch "finished" renders its own copy',
     finishedText.replace(/\s+/g, ' ').slice(0, 80),
   );
   // Continuing is NOT offered, because there is nothing to continue.
   assertGate(
-    (await page.locator('#title-screen button:has-text("Continue career")').count()) === 0,
+    (await page.locator(`#title-screen button:has-text("${T('title.continue')}")`).count()) === 0,
     'the finished branch does not offer to continue a career that has ended',
   );
   assertGate(
@@ -1119,7 +1320,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // still resume, not an empty front door. Quitting is putting the file down.
   const afterQuit = await page.textContent('#title-screen');
   assertGate(
-    /Career in progress|Career closed/.test(afterQuit),
+    new RegExp(`${T('title.progress.title')}|${T('title.closed.title')}`).test(afterQuit),
     'quitting to the title does not discard the save',
     afterQuit.replace(/\s+/g, ' ').slice(0, 80),
   );
@@ -1138,11 +1339,11 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
   await page.click('#title-screen a[href="#/new"]');
   await page.waitForSelector('#new-run-screen', { timeout: 10_000 });
 
-  const paths = await page.evaluate(() => ({
+  const paths = await page.evaluate((labels) => ({
     chargen: !!document.querySelector('#new-run-screen a[href="#/chargen"]'),
-    skip: /Skip: random prospect/.test(document.querySelector('#new-run-screen').innerText),
-    daily: /Today.s prospect/.test(document.querySelector('#new-run-screen').innerText),
-  }));
+    skip: document.querySelector('#new-run-screen').innerText.includes(labels.skip),
+    daily: document.querySelector('#new-run-screen').innerText.includes(labels.daily),
+  }), { skip: T('newrun.skip.cta'), daily: T('newrun.daily.cta') });
   assertGate(
     paths.chargen && paths.skip && paths.daily,
     "§9.3: all three ways in are on #/new",
@@ -1173,11 +1374,11 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
   // a daily run and nowhere in a normal one." `#/life` and `#/offers` are 8.4's
   // and 8.5's, so the reachable File screens today are the hub, camp and the
   // card — plus the two this loop touches.
-  await page.click("#new-run-screen button:has-text(\"Today's prospect\")");
+  await page.click(`#new-run-screen button:has-text("${T('newrun.daily.cta')}")`);
   await page.waitForSelector('#career-screen', { timeout: 10_000 });
 
   const today = new Date();
-  const stamp = `DAILY · ${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const stamp = `${T('app.daily', { date: '' })}${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
 
   /** Is the DAILY mark on the screen currently rendered? */
   const stamped = async () => (await page.textContent('body')).includes(stamp);
@@ -1212,13 +1413,13 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
   await startRun(page, 'skip');
   assertGate(!(await stamped()), 'a normal run does not stamp the hub');
   assertGate(
-    !(await page.textContent('body')).includes('DAILY'),
+    !(await page.textContent('body')).includes(DAILY_WORD),
     'a normal run carries no DAILY mark at all',
   );
 
   await page.click('#career-screen a[href="#/camp"]');
   await page.waitForSelector('#camp-screen', { timeout: 10_000 });
-  assertGate(!(await page.textContent('body')).includes('DAILY'), 'a normal run does not stamp camp');
+  assertGate(!(await page.textContent('body')).includes(DAILY_WORD), 'a normal run does not stamp camp');
   await goHub(page);
 
   // Fight night is Broadcast, and §16.3 puts the mark on the File's sheets.
@@ -1230,7 +1431,7 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
   await page.waitForSelector('#fight-screen', { timeout: 10_000 });
   await skipWalkout(page);
   assertGate(
-    !(await page.textContent('body')).includes('DAILY'),
+    !(await page.textContent('body')).includes(DAILY_WORD),
     '§16.3: fight night is Broadcast and carries no stamp, even in a daily run',
   );
 }
@@ -1271,7 +1472,7 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
 
   const lifeText = await page.textContent('#life-screen');
   assertGate(
-    /Training partners|Personal life|Sponsors/.test(lifeText),
+    new RegExp([T('life.bar.trainingPartners'), T('life.bar.partner'), T('life.bar.sponsors')].join('|')).test(lifeText),
     '§8.3: the bars are on the screen that is about them',
     lifeText.replace(/\s+/g, ' ').slice(0, 70),
   );
@@ -1279,16 +1480,26 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
   // The choice cards, and the chips that make them honest (§16.7: "the cost is
   // always present, never hidden"). A chip is derived from the option's effects,
   // so a card without one would mean the derivation returned nothing.
-  const cards = page.locator('#life-screen button').filter({ hasNotText: 'Career file' });
+  // Loop 8.8: the deck is a fetched chunk now (§15.9's cut), so the screen can
+  // mount a beat before its event does. Wait for the event, and measure the wait
+  // — "Loading…" is a state the player can see, so how long it lasts is a fact
+  // worth reporting rather than a race worth hiding.
+  const deckWaitStart = Date.now();
+  const deckArrived = await page
+    .waitForFunction((loadingText) => !document.querySelector('#life-screen')?.textContent?.includes(loadingText), T('app.loading.line'), { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(deckArrived, 'Loop 8.8: the fetched life deck arrives', `${Date.now() - deckWaitStart}ms after the screen mounted`);
+  const cards = page.locator('#life-screen button').filter({ hasNotText: T('app.back.career') });
   const cardCount = await cards.count();
   assertGate(cardCount >= 2, 'an event offers at least two choices', cardCount + ' cards');
 
-  const chipCount = await page.evaluate(() => {
+  const chipCount = await page.evaluate((noChange) => {
     const buttons = [...document.querySelectorAll('#life-screen button')];
     // A chip is the last span in a ChoiceCard; count the cards that have text
     // matching a channel-and-delta shape.
-    return buttons.filter((b) => /[+\u2212]\s*\d|No change/.test(b.innerText)).length;
-  });
+    return buttons.filter((b) => /[+\u2212]\s*\d/.test(b.innerText) || b.innerText.includes(noChange)).length;
+  }, T('life.noChange'));
   assertGate(chipCount >= 2, 'every choice card carries a consequence chip', chipCount + ' chips');
 
   for (const width of VIEWPORTS) {
@@ -1324,12 +1535,12 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
   );
   assertGate(barsBefore !== barsAfter, 'a choice moves the bars it claimed it would');
   assertGate(
-    !/Training partners [+\u2212]/.test(afterText),
+    !new RegExp(T('life.bar.trainingPartners') + ' [+\\u2212]').test(afterText),
     'the cards are replaced by the outcome, not left live to be clicked twice',
   );
 
   // §16.3 row 8's back path, by clicking.
-  await page.click('#life-screen button:has-text("Back to the career file"), #life-screen a[href="#/hub"]');
+  await page.click(`#life-screen button:has-text("${T('common.backToFile')}"), #life-screen a[href="#/hub"]`);
   const backToHub = await page
     .waitForSelector('#career-screen', { timeout: 10_000 })
     .then(() => true)
@@ -1348,7 +1559,7 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
     if (!onLife) break;
     const text = await page.textContent('#life-screen');
     seenPrompts.push(text.replace(/\s+/g, ' ').slice(0, 120));
-    const choices = page.locator('#life-screen button').filter({ hasNotText: 'Career file' });
+    const choices = page.locator('#life-screen button').filter({ hasNotText: T('app.back.career') });
     if ((await choices.count()) > 0) await choices.first().click();
     await page.waitForTimeout(200);
     await goHub(page);
@@ -1428,10 +1639,10 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   // from the scout link, which lands on the flex row holding the two buttons —
   // identical in all six offers, so it reported "1 distinct of 6" against a
   // screen that was rendering six different people correctly.
-  const slateFacts = await page.evaluate(() => {
+  const slateFacts = await page.evaluate((acceptWord) => {
     const text = document.querySelector('#offers-screen').innerText;
-    return text.split(/Take the fight/).slice(0, 6).map((s) => s.replace(/\s+/g, ' ').trim());
-  });
+    return text.split(acceptWord).slice(0, 6).map((s) => s.replace(/\s+/g, ' ').trim());
+  }, T('offers.accept'));
   const distinctOffers = new Set(slateFacts).size;
   assertGate(
     distinctOffers === offerCount,
@@ -1442,7 +1653,7 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   // The purse gradient — fighting up pays more is the decision the screen poses.
   const purses = await page.evaluate(() => {
     const text = document.querySelector('#offers-screen').innerText;
-    return [...text.matchAll(/\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+    return [...text.matchAll(/US\$\s*([\d.]+)/g)].map((m) => Number(m[1].replace(/\./g, '')));
   });
   assertGate(
     new Set(purses).size > 1,
@@ -1472,12 +1683,12 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
 
   const scoutText = (await page.textContent('#scout-screen')).replace(/\s+/g, ' ');
   assertGate(
-    /Gym/.test(scoutText) && /Reads as/.test(scoutText),
+    scoutText.includes(T('scout.gym')) && scoutText.includes(T('scout.readsAs')),
     '§16.5: the scout card carries the gym and the tendencies',
     scoutText.slice(0, 90),
   );
   assertGate(
-    /Ranked/.test(scoutText) && /Purse/.test(scoutText),
+    scoutText.includes(T('hub.ranking')) && scoutText.includes(T('hub.purse')),
     '§16.5: the scout card carries the ladder position and the money',
   );
 
@@ -1514,7 +1725,7 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   // pre-8.5 build could not have had, because there was no slot to carry.
   await page.goto(BASE_URL + '/#/scout/3');
   await page.waitForSelector('#scout-screen', { timeout: 10_000 });
-  await page.click('#scout-screen button:has-text("Take this fight")');
+  await page.click(`#scout-screen button:has-text("${T('scout.accept')}")`);
   await page.waitForSelector('#fight-screen', { timeout: 15_000 });
   const fightText = (await page.textContent('#fight-screen')).replace(/\s+/g, ' ');
   assertGate(
@@ -1580,12 +1791,12 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   if (capped) {
     const emptyText = (await page.textContent('#offers-screen')).replace(/\s+/g, ' ');
     assertGate(
-      /professional fights|as many as a body takes/i.test(emptyText),
+      /profissionais|o que um corpo aguenta/i.test(emptyText),
       '§16.3 row 9: the empty state says WHY there are no offers',
       emptyText.slice(0, 80),
     );
     assertGate(
-      /retire|card/i.test(emptyText),
+      /aposente|ficha/i.test(emptyText),
       '§16.3 row 9: and what comes next',
       emptyText.slice(0, 80),
     );
@@ -1632,12 +1843,12 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
     () => document.querySelector('#ladder-screen').innerText,
   )).replace(/\s+/g, ' ');
   assertGate(
-    /not ranked yet/i.test(unrankedText),
+    /ainda não está no ranking/i.test(unrankedText),
     '§16.3 row 13: the empty state says the player is not ranked',
     unrankedText.slice(0, 90),
   );
   assertGate(
-    /one win/i.test(unrankedText) && /#15|bottom rung/i.test(unrankedText),
+    /uma vitória/i.test(unrankedText) && /#15|último degrau/i.test(unrankedText),
     '§16.3 row 13: and what ranks you',
     unrankedText.slice(0, 140),
   );
@@ -1655,7 +1866,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
     ),
   );
   assertGate(
-    /Champion/i.test(unrankedText),
+    new RegExp(T('ladder.champion'), 'i').test(unrankedText),
     '§16.3 row 13: the ladder renders its rungs for an unranked player too',
     rungCount + ' numbered rungs, champion named',
   );
@@ -1683,9 +1894,9 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
   await page.waitForFunction(() => localStorage.getItem('cage:save') !== null, { timeout: 10_000 });
   const before = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
 
-  await page.click('#fight-screen button:has-text("Skip to end")').catch(() => {});
+  await page.click(`#fight-screen button:has-text("${T('fight.skip')}")`).catch(() => {});
   await page.waitForTimeout(400);
-  await page.click('#fight-screen button:has-text("Result")');
+  await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   await page.waitForSelector('#aftermath-screen', { timeout: 15_000 });
 
   // THE HAND-BACK. §16.3 row 12 is the only row whose register column carries
@@ -1734,7 +1945,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
   const sheetText = (await page.evaluate(
     () => document.querySelector('#aftermath-screen').innerText,
   )).replace(/\s+/g, ' ');
-  const nums = [...sheetText.matchAll(/\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+  const nums = [...sheetText.matchAll(/US\$\s*([\d.]+)/g)].map((m) => Number(m[1].replace(/\./g, '')));
 
   // Unwrapped, deliberately. These used to sit inside `if (before && after)`,
   // so a null read did not fail six assertions — it skipped them and failed one
@@ -1759,7 +1970,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
     // The ranking line, in whichever of its four forms this fight produced.
     const rankOk =
       after.ranking === null
-        ? /Unranked|out of the rankings/i.test(sheetText)
+        ? /Sem ranking|fora do ranking/i.test(sheetText)
         : new RegExp('#' + after.ranking + '\\b').test(sheetText);
     assertGate(
       rankOk,
@@ -1775,7 +1986,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
       lastFight ? lastFight.opponentName : 'no history',
     );
     assertGate(
-      /Filed/i.test(sheetText),
+      new RegExp(T('aftermath.filed.title'), 'i').test(sheetText),
       '§16.3 row 12: and it is presented as the ledger, not a second result sheet',
     );
   }
@@ -1797,7 +2008,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
   const careerNow = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
   if (careerNow.ranking !== null) {
     assertGate(
-      /Where you stand/i.test(ladderText) && /Wins to the title/i.test(ladderText),
+      new RegExp(T('ladder.standing.title'), 'i').test(ladderText) && new RegExp(T('ladder.winsToTitle'), 'i').test(ladderText),
       '§16.3 row 13: a ranked player is told where they stand and how far it is',
       ladderText.slice(0, 120),
     );
@@ -1839,12 +2050,12 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
 
   const injuredText = (await page.textContent('#offers-screen')).replace(/\s+/g, ' ');
   assertGate(
-    /has not healed|medical clears/i.test(injuredText),
+    /lesão aberta|médico liberar/i.test(injuredText),
     '§16.3 row 9: the injured empty state says WHY there are no offers',
     injuredText.slice(0, 120),
   );
   assertGate(
-    /week in camp is a week off it/i.test(injuredText),
+    /semana de camp desconta uma semana/i.test(injuredText),
     '§16.3 row 9: and what fixes it — advice that now works',
   );
   assertGate(
@@ -1852,7 +2063,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
     '§16.3 row 9: the injured empty state links to camp',
   );
   assertGate(
-    (await page.locator('#offers-screen button:has-text("Take the fight")').count()) === 0,
+    (await page.locator(`#offers-screen button:has-text("${T('offers.accept')}")`).count()) === 0,
     '§16.3 row 9: and no fight can be taken while it stands',
   );
 
@@ -1868,7 +2079,7 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
   await page.goto(BASE_URL + '/#/offers');
   await page.waitForSelector('#offers-screen', { timeout: 10_000 });
   await shot(page, 'loop86-offers-healed');
-  const healedCount = await page.locator('#offers-screen button:has-text("Take the fight")').count();
+  const healedCount = await page.locator(`#offers-screen button:has-text("${T('offers.accept')}")`).count();
   assertGate(
     healedCount > 0,
     '§16.3 row 9: resting in camp actually reopens the slate',
@@ -1928,9 +2139,9 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
     await goHub(page);
     await acceptAFight(page);
     await skipWalkout(page);
-    await page.click('#fight-screen button:has-text("Skip to end")').catch(() => {});
+    await page.click(`#fight-screen button:has-text("${T('fight.skip')}")`).catch(() => {});
     await page.waitForTimeout(400);
-    await page.click('#fight-screen button:has-text("Result")');
+    await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
     await page.waitForSelector('#aftermath-screen', { timeout: 15_000 });
     // Past the register hand-back, so the screenshot is the filed state.
     await page.waitForTimeout(900);
@@ -1972,7 +2183,7 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
     const campText = (await page.evaluate(() => document.querySelector('#camp-screen').innerText))
       .replace(/\s+/g, ' ');
     assertGate(
-      /Condition/i.test(campText),
+      new RegExp(T('hub.condition'), 'i').test(campText),
       '§8.3: camp shows the condition that rest is being spent on',
       campText.slice(0, 100),
     );
@@ -1997,8 +2208,8 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
     // entirely correct. This is the same family as 8.6's `textContent`/`innerText`
     // finding: an assertion about what the player sees has to read what the
     // player sees, including how it was transformed on the way to the screen.
-    assertGate(/Retired/i.test(sheet), '§16.3 row 12: the aftermath stamps the career retired', sheet.slice(0, 80));
-    assertGate(/Condition/i.test(sheet), '§16.3 row 12: and reports the condition it cost');
+    assertGate(new RegExp(T('aftermath.retired'), 'i').test(sheet), '§16.3 row 12: the aftermath stamps the career retired', sheet.slice(0, 80));
+    assertGate(new RegExp(T('hub.condition'), 'i').test(sheet), '§16.3 row 12: and reports the condition it cost');
 
     // Read rather than waited for: a beat that is not there is a FAILED
     // assertion, not an exception that aborts the run. The first pass of this
@@ -2152,14 +2363,14 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
     assertGate(
       /Marcus Bell/.test(card),
       '§8.5: the rival is the man a human would name',
-      card.slice(card.indexOf('got away'), card.indexOf('got away') + 120),
+      card.slice(card.indexOf('Marcus Bell'), card.indexOf('Marcus Bell') + 120),
     );
     assertGate(
-      !/Sal Vitale/.test(card.slice(card.indexOf('got away'), card.indexOf('got away') + 200)),
+      !/Sal Vitale/.test(card.slice(card.indexOf('Marcus Bell'), card.indexOf('Marcus Bell') + 200)),
       '§8.5: and not the man you met most and beat',
     );
     assertGate(
-      /0-2-0 in 2 meetings/.test(card),
+      card.includes(T('hub.meetings.other', { wins: 0, losses: 2, draws: 0, count: 2 })),
       '§8.5: the head-to-head reads W-L-D, so a draw is not printed as a win',
       card.slice(card.indexOf('Marcus Bell'), card.indexOf('Marcus Bell') + 80),
     );
@@ -2183,9 +2394,9 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
     );
 
     // --- three highlights, each a sentence that was on screen ---------------
-    const highlights = await page.evaluate(() => {
+    const highlights = await page.evaluate((title) => {
       const sheets = [...document.querySelectorAll('#career-card-screen h3, #career-card-screen h2')];
-      const head = sheets.find((h) => /Three you remember/i.test(h.textContent));
+      const head = sheets.find((h) => h.textContent.toLowerCase().includes(title.toLowerCase()));
       if (!head) return null;
       // `closest('section')`, NOT `closest('section, div')`: §15.8's `Sheet`
       // wraps its heading in a `div.head` inside the section, so the looser
@@ -2193,7 +2404,7 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
       // zero highlights on a card showing three.
       const sheet = head.closest('section');
       return [...sheet.querySelectorAll('p')].map((p) => p.textContent.trim()).filter(Boolean);
-    });
+    }, T('card.remember.title'));
     assertGate(
       highlights !== null && highlights.length === 3,
       '§8.5: three highlight fight-moments',
@@ -2219,9 +2430,9 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
     // is that it is ONE face code drawn twice and that only the second carries
     // wear — anything else is two men, and the screenshot would be arguing for
     // something the code is not doing.
-    const faces = await page.evaluate(() => {
+    const faces = await page.evaluate((faceWords) => {
       const labels = [...document.querySelectorAll('#career-card-screen span')]
-        .filter((s) => /^(Debut|Retirement|Current)$/.test(s.textContent.trim()));
+        .filter((s) => faceWords.includes(s.textContent.trim()));
       return labels.map((label) => {
         const svg = label.parentElement.querySelector('svg');
         return {
@@ -2229,11 +2440,11 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
           uses: [...svg.querySelectorAll('use')].map((u) => u.getAttribute('href')),
         };
       });
-    });
+    }, [T('card.debut'), T('card.retirement'), T('card.current')]);
     assertGate(faces.length === 2, '§15.4: the card renders two portraits', JSON.stringify(faces.map((f) => f.label)));
     const [debut, retirement] = faces;
     assertGate(
-      debut.label === 'Debut' && retirement.label === 'Retirement',
+      debut.label === T('card.debut') && retirement.label === T('card.retirement'),
       '§15.4: debut beside retirement',
       JSON.stringify([debut.label, retirement.label]),
     );
@@ -2252,9 +2463,9 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
       JSON.stringify(gained),
     );
     assertGate(
-      /Same face,/.test(card),
+      card.toLowerCase().includes(T('card.sameFace', { list: '' }).split(',')[0].toLowerCase()),
       '§15.4: and the card says in words what the difference cost him',
-      card.slice(card.indexOf('Same face'), card.indexOf('Same face') + 110),
+      card.slice(card.toLowerCase().indexOf('mesmo rosto'), card.toLowerCase().indexOf('mesmo rosto') + 110),
     );
 
     // --- grade, and the share text -----------------------------------------
@@ -2265,10 +2476,14 @@ console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
       "§8.5: the card's record is the record in the save",
       `${rec.wins}-${rec.losses}-${rec.draws}`,
     );
-    assertGate(/Grade [SABCDF]/.test(card), '§8.5: a grade', card.slice(card.indexOf('Grade'), card.indexOf('Grade') + 12));
+    assertGate(
+      new RegExp(`${T('card.grade')} [SABCDF]`, 'i').test(card),
+      '§8.5: a grade',
+      card.slice(card.toLowerCase().indexOf(T('card.grade').toLowerCase()), card.toLowerCase().indexOf(T('card.grade').toLowerCase()) + 12),
+    );
 
     const onScreen = await page.textContent('#career-card-screen pre');
-    await page.click('#career-card-screen button:has-text("Copy shareable result")');
+    await page.click(`#career-card-screen button:has-text("${T('card.share.copy')}")`);
     await page.waitForTimeout(200);
     const clipboard = await page.evaluate(() => navigator.clipboard.readText());
     assertGate(
@@ -2347,6 +2562,9 @@ const SCREENS = [
   // camp and offers.
   { route: '/ladder', id: '#ladder-screen', label: 'ladder', needsCareer: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
+  // Loop 8.8 (§16.3 row 15): always legal, so no `needsCareer` — it renders the
+  // wipe-save sheet either way, and the sweep audits whichever it is carrying.
+  { route: '/settings', id: '#settings-screen', label: 'settings' },
   { route: '/fight', id: '#fight-screen', label: 'fight-night', needsCareer: true, needsBout: true },
   { route: '/lab', id: '#lab-screen', label: 'lab', devOnly: true },
   { route: '/kit', id: '#kit-screen', label: 'kit', devOnly: true },
@@ -2382,7 +2600,7 @@ async function ensureCareer(p) {
   // so a run that had already passed 149 assertions reported nothing about the
   // rest. A helper that silently hands back the wrong state is the same defect
   // as a fixture that silently fails to write.
-  if ((await p.locator('#career-screen:has-text("Career over")').count()) > 0) {
+  if ((await p.locator(`#career-screen:has-text("${T('hub.over')}")`).count()) > 0) {
     await coldOpen(p);
     await startRun(p, 'skip');
   }
@@ -2398,6 +2616,12 @@ async function ensureCareer(p) {
  */
 /** Clear any accepted bout so §16.3 row 9's screens are legal. */
 async function clearBout(p) {
+  // Loop 8.9: edit the save from a same-origin page that is NOT the app. Writing
+  // it from the running app and then reloading let the app's unload flush write
+  // its in-memory career (bout and all) straight back over the edit, so every
+  // `needsNoBout` screen in the sweeps below silently rendered the hub. The
+  // reload sweep, which asserts the route, is what caught it.
+  await p.goto(BASE_URL + '/__driver-fixture-no-app__');
   await p.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
     if (!raw) return;
@@ -2405,14 +2629,15 @@ async function clearBout(p) {
     save.career.activeBout = null;
     localStorage.setItem('cage:save', JSON.stringify(save));
   });
-  await p.reload();
+  await p.goto(BASE_URL + '/#/hub');
+  await p.waitForSelector('#career-screen, #title-screen');
   await p.waitForTimeout(300);
 }
 
 async function ensureBout(p) {
   await p.goto(BASE_URL + '/#/hub');
   await p.waitForSelector('#career-screen');
-  const resume = p.locator('#career-screen button:has-text("Back to the bout")');
+  const resume = p.locator(`#career-screen button:has-text("${T('hub.backToBout')}")`);
   const toSlate = p.locator('#career-screen a[href="#/offers"] button');
   if ((await resume.count()) > 0 || ((await toSlate.count()) > 0 && !(await toSlate.first().isDisabled()))) {
     await acceptAFight(p);
@@ -2489,7 +2714,7 @@ await page.waitForSelector('#fight-screen');
 // otherwise this measures a screen sitting on a prompt rather than one deep
 // into a bout.
 for (let i = 0; i < 40; i++) {
-  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  const auto = page.locator('#fight-screen [data-sheet] [data-auto]');
   if ((await auto.count()) > 0) await auto.click();
   await page.waitForTimeout(300);
 }
@@ -2535,6 +2760,28 @@ for (const screen of SCREENS) {
 }
 await page.setViewportSize({ width: 1000, height: 900 });
 
+// Loop 8.9 (§16.3): reload at every screen. `resolveRoute` runs on a fresh
+// document with only storage to go on, so each route must land on itself.
+// `/aftermath` is session-only and would land on the hub, but it is not a
+// SCREENS entry (it needs a finished bout); `/fight` resumes the bout.
+console.log('\n--- reload sweep: every screen lands on itself ---');
+for (const screen of SCREENS.filter((s) => !s.devOnly)) {
+  if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsNoBout) await clearBout(page);
+  if (screen.needsBout) await ensureBout(page);
+  await page.goto(BASE_URL + '/#' + screen.route);
+  await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
+  await page.reload();
+  await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
+  const landed = await page.evaluate(() => location.hash.replace(/^#/, ''));
+  const rendered = (await page.locator(screen.id).count()) > 0;
+  assertGate(
+    landed === screen.route && rendered,
+    `reload at ${screen.label} lands on ${screen.route}`,
+    `landed on "${landed}", ${screen.id} ${rendered ? 'rendered' : 'missing'}`,
+  );
+}
+
 // --- persistence: a career survives closing the tab (Loop 7.1, §16.2) ------
 // Every step of this failed before Loop 7.1: persist.ts was complete, tested,
 // and called by no application code, so nothing was ever written and a reload
@@ -2558,7 +2805,7 @@ await page.waitForSelector('#camp-screen');
 const divider = page.locator('#camp-screen [role="slider"]').first();
 await divider.focus();
 for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
-await page.click('#camp-screen button:has-text("Resolve week")');
+await page.click(`#camp-screen button:has-text("${T('camp.resolve')}")`);
 await page.waitForTimeout(200);
 await goHub(page);
 
@@ -2649,7 +2896,7 @@ await page.goto(BASE_URL + '/');
 await page.waitForSelector('#title-screen');
 const afterCorrupt = await page.textContent('#title-screen');
 assertGate(
-  /could not be read/.test(afterCorrupt),
+  afterCorrupt.includes(T('title.discarded.title')),
   'a corrupt save is explained on the title, not silently swallowed (§16.2)',
   afterCorrupt.replace(/\s+/g, ' ').slice(0, 90),
 );
@@ -2680,6 +2927,7 @@ async function tabTo(p, predicate, limit = 60) {
       return {
         tag: el.tagName,
         text: (el.innerText || el.textContent || '').trim().slice(0, 60),
+        lower: (el.innerText || el.textContent || '').trim().slice(0, 60).toLowerCase(),
         href: el.getAttribute('href') || '',
         role: el.getAttribute('role') || '',
       };
@@ -2726,12 +2974,12 @@ assertGate(
 
 // Watch a round through, then reload — §16.2's resume.
 await skipWalkout(page);
-// A round is ~20 seconds of beat-paced playback (Loop 7.15), and a moment
-// prompt stops the clock until it is answered — so this waits on the SAVE
-// rather than on a fixed number of iterations.
+// A round is ~20 seconds of beat-paced playback (Loop 7.15), and the plan
+// picker and every prompt stop the clock until answered — so this takes
+// "Automático" whenever asked and waits on the SAVE rather than on a count.
 const roundDeadline = Date.now() + 90_000;
 while (Date.now() < roundDeadline) {
-  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  const auto = page.locator('#fight-screen [data-sheet] [data-auto]');
   if ((await auto.count()) > 0) await auto.click({ timeout: 2000 }).catch(() => {});
   const saved = await page.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
@@ -2740,17 +2988,17 @@ while (Date.now() < roundDeadline) {
   if (saved >= 1) break;
   await page.waitForTimeout(500);
 }
-const beforeReload = await page.evaluate(() => {
+const beforeReload = await page.evaluate((resultWord) => {
   const raw = localStorage.getItem('cage:save');
   const bout = raw ? JSON.parse(raw).career.activeBout : null;
-  const feed = document.querySelector('[aria-label="Commentary"]');
+  const feed = document.querySelector('[role="log"]');
   return {
     roundsRevealed: bout?.roundsRevealed ?? 0,
     finished: document.querySelectorAll('#fight-screen button').length > 0
-      && /Result/.test(document.querySelector('#fight-screen').innerText),
+      && document.querySelector('#fight-screen').innerText.includes(resultWord),
     lines: feed ? [...feed.querySelectorAll('p')].map((n) => n.textContent) : [],
   };
-});
+}, T('fight.result'));
 // A bout that ends inside round one never completes a round, so 0 is the
 // correct answer there — §16.2's granularity is the round because corner calls
 // are round-keyed, and a round-one finish has no corner call in it. So this
@@ -2767,10 +3015,10 @@ await page.waitForTimeout(600);
 const afterReload = await page.evaluate(() => {
   const raw = localStorage.getItem('cage:save');
   const bout = raw ? JSON.parse(raw).career.activeBout : null;
-  const feed = document.querySelector('[aria-label="Commentary"]');
+  const feed = document.querySelector('[role="log"]');
   return {
     roundsRevealed: bout?.roundsRevealed ?? 0,
-    walkout: document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+    walkout: document.querySelectorAll('[data-walkout]').length,
     lines: feed ? [...feed.querySelectorAll('p')].map((n) => n.textContent) : [],
   };
 });
@@ -2787,15 +3035,15 @@ assertGate(
 await shot(page, 'gate-716-resumed-bout');
 
 // And out through the result, still by clicking.
-await page.click('#fight-screen button:has-text("Skip to end")');
-await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
-await page.click('#fight-screen button:has-text("Result")');
+await skipBout(page);
+await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
+await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
 await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
 await page.waitForTimeout(900);
 await shot(page, 'gate-716-aftermath');
 const aftermathText = await page.textContent('#aftermath-screen');
 assertGate(
-  /Purse/.test(aftermathText) && /Ranking/.test(aftermathText),
+  aftermathText.includes(T('hub.purse')) && aftermathText.includes(T('hub.ranking')),
   '7.16: the aftermath reports what the bout did',
   aftermathText.replace(/\s+/g, ' ').trim().slice(0, 120),
 );
@@ -2875,10 +3123,10 @@ await skipWalkout(page);
 // Let a few beats land so the window has all three rows filled.
 const feedDeadline = Date.now() + 40_000;
 while (Date.now() < feedDeadline) {
-  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  const auto = page.locator('#fight-screen [data-sheet] [data-auto]');
   if ((await auto.count()) > 0) await auto.click({ timeout: 2000 }).catch(() => {});
   const filled = await page.evaluate(() => {
-    const feed = document.querySelector('[aria-label="Commentary"]');
+    const feed = document.querySelector('[role="log"]');
     if (!feed) return 0;
     return [...feed.querySelectorAll('p')].filter((n) => (n.textContent ?? '').length > 0).length;
   });
@@ -2890,7 +3138,7 @@ for (const width of [360, 768, 1280]) {
   await page.setViewportSize({ width, height: 1000 });
   await page.waitForTimeout(250);
   const feed = await page.evaluate(() => {
-    const root = document.querySelector('[aria-label="Commentary"]');
+    const root = document.querySelector('[role="log"]');
     if (!root) return null;
     const rows = [...root.querySelectorAll('p')];
     return {
@@ -2924,9 +3172,9 @@ assertGate(
 
 // Finish the bout, and reload standing on the aftermath — the last screen in
 // the loop without a reload check on it.
-await page.click('#fight-screen button:has-text("Skip to end")');
-await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
-await page.click('#fight-screen button:has-text("Result")');
+await skipBout(page);
+await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
+await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
 await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
 await page.waitForTimeout(900);
 
@@ -2971,7 +3219,7 @@ assertGate(!!kbToNew, 'keyboard: reach the new-run link on the title by Tab');
 await page.keyboard.press('Enter');
 await page.waitForSelector('#new-run-screen', { timeout: 10_000 });
 
-const kbStart = await tabTo(page, (el) => /Skip: random prospect/.test(el.text));
+const kbStart = await tabTo(page, (el) => el.lower.includes(T('newrun.skip.cta').toLowerCase()));
 assertGate(!!kbStart, 'keyboard: reach the skip-path control by Tab');
 await page.keyboard.press('Enter');
 await page.waitForTimeout(200);
@@ -2979,7 +3227,7 @@ const kbStarted = (await page.locator('#career-screen h1').textContent()) || '';
 assertGate(!/^CAGE$/.test(kbStarted.trim()), 'keyboard: career started', `hub reads "${kbStarted.trim()}"`);
 
 // Camp, by keyboard: tab to the Camp link, Enter, allocate with arrows, resolve.
-const kbCamp = await tabTo(page, (el) => el.href === '#/camp' || /^Camp$/.test(el.text));
+const kbCamp = await tabTo(page, (el) => el.href === '#/camp' || el.text === T('camp.title'));
 assertGate(!!kbCamp, 'keyboard: reach the Camp link by Tab');
 await page.keyboard.press('Enter');
 await page.waitForSelector('#camp-screen');
@@ -2987,7 +3235,7 @@ await page.waitForSelector('#camp-screen');
 const kbDivider = await tabTo(page, (el) => el.role === 'slider');
 assertGate(!!kbDivider, 'keyboard: reach a BudgetSplit divider by Tab');
 for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
-const kbResolve = await tabTo(page, (el) => /Resolve week/.test(el.text));
+const kbResolve = await tabTo(page, (el) => el.lower.includes(T('camp.resolve').toLowerCase()));
 assertGate(!!kbResolve, 'keyboard: reach "Resolve week" by Tab');
 // Loop 8.4: camp hands off to life on resolve (§16.3 row 8), so "the week
 // resolved" is no longer "camp's text changed" — camp unmounts, and a
@@ -3003,7 +3251,7 @@ assertGate(kbResolvedWeek, 'keyboard: camp week resolved without a mouse');
 
 // Back to the hub from life, by keyboard, so the run continues where it did
 // before this loop added a screen in the middle of it.
-const kbLifeOut = await tabTo(page, (el) => el.href === '#/hub' || /Career file/.test(el.text));
+const kbLifeOut = await tabTo(page, (el) => el.href === '#/hub' || el.lower.includes(T('app.back.career').toLowerCase()));
 if (kbLifeOut) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(250);
@@ -3015,7 +3263,7 @@ await page.keyboard.press('Escape');
 // the keyboard run reaches the hub by hash rather than by control." It has one
 // now — Screen's back path, first in the tab order because it is first in the
 // header — so this is an assertion rather than a NOTE.
-const kbBackHome = await tabTo(page, (el) => el.href === '#/hub' || /Career file/.test(el.text));
+const kbBackHome = await tabTo(page, (el) => el.href === '#/hub' || el.lower.includes(T('app.back.career').toLowerCase()));
 if (kbBackHome) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
@@ -3029,34 +3277,34 @@ let kbFights = 0;
 // Loop 8.6: the budget is iterations, and some of them are camp weeks spent
 // healing rather than fights. 40 was enough when every iteration was a bout.
 for (let i = 0; i < 120; i++) {
-  if ((await page.locator('#career-screen:has-text("Career over")').count()) > 0) break;
+  if ((await page.locator(`#career-screen:has-text("${T('hub.over')}")`).count()) > 0) break;
   await page.evaluate(() => document.body.focus());
   // Loop 8.5: reaching a bout by keyboard is now two screens, because choosing
   // the opponent is a screen. Both hops have to be tabbable or §15.10's
   // "keyboard-completable" claim is false for the path every career takes.
-  const kbFight = await tabTo(page, (el) => /See the slate|Back to the bout/.test(el.text));
+  const kbFight = await tabTo(page, (el) => el.lower.includes(T('hub.slate').toLowerCase()) || el.lower.includes(T('hub.backToBout').toLowerCase()));
   if (!kbFight) break;
   const isDisabled = await page.evaluate(() => document.activeElement?.disabled === true);
   if (isDisabled) break;
-  const wasResume = await page.evaluate(() => /Back to the bout/.test(document.activeElement?.innerText || ''));
+  const wasResume = await page.evaluate((label) => (document.activeElement?.innerText || '').includes(label), T('hub.backToBout'));
   await page.keyboard.press('Enter');
   if (!wasResume) {
     const onSlate = await page.waitForSelector('#offers-screen', { timeout: 10_000 })
       .then(() => true).catch(() => false);
     if (!onSlate) break;
-    const kbTake = await tabTo(page, (el) => /Take the fight/.test(el.text));
+    const kbTake = await tabTo(page, (el) => el.lower.includes(T('offers.accept').toLowerCase()));
     if (!kbTake) {
       // Loop 8.6: an injury blocks the slate (§16.3 row 9), and the way out is
       // a camp week. §15.10's claim is that a FULL career is completable by
       // keyboard alone, so the rest week has to be taken by keyboard too —
       // resting with the mouse here would quietly narrow the claim to "every
       // part of a career except the part injuries make you do".
-      const injured = /has not healed|medical clears/i.test(
+      const injured = /lesão aberta|médico liberar/i.test(
         (await page.textContent('#offers-screen')).replace(/\s+/g, ' '),
       );
       if (!injured) break;
       await page.evaluate(() => document.body.focus());
-      const kbCamp = await tabTo(page, (el) => /Go to camp/.test(el.text));
+      const kbCamp = await tabTo(page, (el) => el.lower.includes(T('offers.goCamp').toLowerCase()));
       if (!kbCamp) break;
       await page.keyboard.press('Enter');
       await page.waitForSelector('#camp-screen', { timeout: 10_000 });
@@ -3065,7 +3313,7 @@ for (let i = 0; i < 120; i++) {
       if (!kbDivider) break;
       for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowRight');
       await page.evaluate(() => document.body.focus());
-      const kbResolve = await tabTo(page, (el) => /Resolve week/.test(el.text));
+      const kbResolve = await tabTo(page, (el) => el.lower.includes(T('camp.resolve').toLowerCase()));
       if (!kbResolve) break;
       await page.keyboard.press('Enter');
       await page.waitForTimeout(400);
@@ -3088,12 +3336,12 @@ for (let i = 0; i < 120; i++) {
     await page.waitForTimeout(120);
   }
   await page.evaluate(() => document.body.focus());
-  const kbSkip = await tabTo(page, (el) => /Skip to end/.test(el.text));
+  const kbSkip = await tabTo(page, (el) => el.lower.includes(T('fight.skip').toLowerCase()));
   if (!kbSkip) break;
   await page.keyboard.press('Enter');
-  await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
+  await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
   await page.evaluate(() => document.body.focus());
-  const kbResult = await tabTo(page, (el) => /^Result$/.test(el.text.trim()));
+  const kbResult = await tabTo(page, (el) => el.lower === T('fight.result').toLowerCase());
   if (!kbResult) break;
   await page.keyboard.press('Enter');
   await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
@@ -3107,7 +3355,7 @@ for (let i = 0; i < 120; i++) {
   const kbBack = await tabTo(
     page,
     (el) => el.href === '#/hub' || el.href === '#/card' ||
-      /Back to the career file|View the career card/.test(el.text),
+      el.lower.includes(T('common.backToFile').toLowerCase()) || el.lower.includes(T('aftermath.viewCard').toLowerCase()),
   );
   if (!kbBack) break;
   await page.keyboard.press('Enter');
@@ -3119,11 +3367,11 @@ for (let i = 0; i < 120; i++) {
 if ((await page.locator('#career-card-screen').count()) > 0) {
   await goHub(page);
 }
-const kbRetired = (await page.locator('#career-screen:has-text("Career over")').count()) > 0;
+const kbRetired = (await page.locator(`#career-screen:has-text("${T('hub.over')}")`).count()) > 0;
 assertGate(kbRetired, 'keyboard: career reached retirement', `${kbFights} fights, all by Enter`);
 
 await page.evaluate(() => document.body.focus());
-const kbCard = await tabTo(page, (el) => el.href === '#/card' || /View career card/.test(el.text));
+const kbCard = await tabTo(page, (el) => el.href === '#/card' || el.lower.includes(T('hub.viewCard').toLowerCase()));
 assertGate(!!kbCard, 'keyboard: reach the career card by Tab');
 await page.keyboard.press('Enter');
 await page.waitForSelector('#career-card-screen');
@@ -3158,7 +3406,7 @@ assertGate(
   '7.17: every ledger row carries its method and round',
 );
 assertGate(
-  /(the one that got away|three you remember)/i.test(cardLedgerText),
+  new RegExp(`(${T('card.rival.title')}|${T('card.remember.title')})`, 'i').test(cardLedgerText),
   "7.17: §8.5's rival and highlights are on the card",
 );
 assertGate(
@@ -3184,7 +3432,7 @@ await rmPage.waitForSelector('#camp-screen');
 const rmDivider = rmPage.locator('#camp-screen [role="slider"]').first();
 await rmDivider.focus();
 for (let i = 0; i < 5; i++) await rmPage.keyboard.press('ArrowRight');
-await rmPage.click('#camp-screen button:has-text("Resolve week")');
+await rmPage.click(`#camp-screen button:has-text("${T('camp.resolve')}")`);
 // Loop 8.4: resolving a week no longer leaves the player on camp — §16.3 row 8
 // makes life's second entry "auto after each camp week", so camp hands off. The
 // check is the same one it always was (the week resolved and the app is on a
@@ -3204,7 +3452,7 @@ await acceptAFight(rmPage);
 await rmPage.waitForSelector('#fight-screen');
 await rmPage.waitForTimeout(400);
 const rmWalkoutNodes = await rmPage.evaluate(
-  () => document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+  () => document.querySelectorAll('[data-walkout]').length,
 );
 const rmHudPresent = await rmPage.evaluate(() => document.querySelectorAll('[role="meter"]').length);
 assertGate(rmWalkoutNodes === 0, 'reduced motion: the walkout never mounts', `${rmWalkoutNodes} walkout nodes`);
@@ -3220,7 +3468,7 @@ let rmFights = 0;
 // which was the honest failure of a check that had not been told injuries are
 // real. The budget is iterations; `'rested'` is one of them and is not a fight.
 for (let i = 0; i < 120; i++) {
-  if ((await rmPage.locator('#career-screen:has-text("Career over")').count()) > 0) break;
+  if ((await rmPage.locator(`#career-screen:has-text("${T('hub.over')}")`).count()) > 0) break;
   if ((await rmPage.locator('#career-card-screen').count()) > 0) break;
   const played = await playFight(rmPage);
   if (played === false) break;
@@ -3230,7 +3478,7 @@ for (let i = 0; i < 120; i++) {
 if ((await rmPage.locator('#career-card-screen').count()) > 0) {
   await goHub(rmPage);
 }
-const rmRetired = (await rmPage.locator('#career-screen:has-text("Career over")').count()) > 0;
+const rmRetired = (await rmPage.locator(`#career-screen:has-text("${T('hub.over')}")`).count()) > 0;
 assertGate(rmRetired, 'reduced motion: career reached retirement', `${rmFights} fights`);
 await rmPage.click('a[href="#/card"]');
 await rmPage.waitForSelector('#career-card-screen');
@@ -3244,6 +3492,541 @@ await rmPage.screenshot({ path: path.join(SHOT_DIR, 'gate-reduced-motion-card.pn
 
 assertGate(rmErrors.length === 0, 'reduced motion: no console errors', JSON.stringify(rmErrors));
 await rmContext.close();
+
+// --- Loop 8.8 gate: settings ------------------------------------------------
+//
+// The verify, measured in a browser:
+//   - forcing reduced motion in-app produces the same result as the OS feature
+//   - commentary off leaves a fully playable fight on the tape alone
+//   - wipe save returns to the title's no-save branch
+//   - every control is reachable and operable by keyboard
+// plus §16.3 row 15's "← wherever it was opened from", and `?` from anywhere.
+console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
+{
+  /** What "motion is reduced" looks like on fight night, as numbers a check can
+   *  compare between two pages — not a judgement about either. */
+  async function motionFingerprint(p) {
+    await p.goto(BASE_URL + '/#/hub');
+    await p.waitForSelector('#career-screen');
+    await acceptAFight(p);
+    await p.waitForTimeout(400);
+    return await p.evaluate(() => {
+      const btn = document.querySelector('#fight-screen button');
+      return {
+        dataRm: document.documentElement.hasAttribute('data-rm'),
+        walkoutNodes: document.querySelectorAll('[data-walkout]').length,
+        hudUp: document.querySelectorAll('[role="meter"]').length > 0,
+        transition: btn ? getComputedStyle(btn).transitionDuration : null,
+      };
+    });
+  }
+
+  async function pick(p, group, option) {
+    // `:text-is`, not `has-text`: "Ligado" is a substring of "Desligado".
+    await p.click(`#settings-screen [role="group"][aria-label="${group}"] button:text-is("${option}")`);
+    const pressed = await p.getAttribute(`#settings-screen [role="group"][aria-label="${group}"] button:text-is("${option}")`, 'aria-pressed');
+    return pressed === 'true';
+  }
+
+  // (a) the OS asks for reduced motion; the setting follows the system.
+  const osCtx = await browser.newContext({ viewport: { width: 1000, height: 900 }, reducedMotion: 'reduce' });
+  const osPage = await osCtx.newPage();
+  await coldOpen(osPage);
+  await startRun(osPage, 'skip');
+  const osPrint = await motionFingerprint(osPage);
+  await osCtx.close();
+
+  // (b) the OS asks for nothing; the player forces it in #/settings, by clicking.
+  const sCtx = await browser.newContext({ viewport: { width: 1000, height: 900 }, reducedMotion: 'no-preference' });
+  const sp = await sCtx.newPage();
+  const sErrors = [];
+  sp.on('console', (m) => { if (m.type() === 'error' && !isDriverNoise(m)) sErrors.push(m.text()); });
+  sp.on('pageerror', (e) => sErrors.push('PAGEERROR: ' + String(e)));
+  await coldOpen(sp);
+  await sp.waitForSelector('#title-screen');
+
+  // Back path, opened from the TITLE: comes back to the title.
+  await sp.click('#title-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  const backFromTitle = await sp.getAttribute('#settings-screen header a', 'href');
+  assertGate(backFromTitle === '#/', 'settings opened from the title goes back to the title', backFromTitle);
+  await sp.click('#settings-screen header a');
+  await sp.waitForSelector('#title-screen');
+
+  await startRun(sp, 'skip');
+  // Opened from the HUB: comes back to the hub.
+  await sp.click('#career-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  const backFromHub = await sp.getAttribute('#settings-screen header a', 'href');
+  assertGate(backFromHub === '#/hub', 'settings opened from the hub goes back to the hub', backFromHub);
+
+  assertGate(await pick(sp, T('settings.motion'), T('settings.opt.reduce')), 'motion: "Reduce" is pressed after clicking it');
+  const forcedPrint = await motionFingerprint(sp);
+  assertGate(
+    JSON.stringify(forcedPrint) === JSON.stringify(osPrint),
+    'forcing reduced motion in-app == the OS media feature, on fight night',
+    `in-app ${JSON.stringify(forcedPrint)} vs OS ${JSON.stringify(osPrint)}`,
+  );
+  assertGate(osPrint.dataRm && osPrint.walkoutNodes === 0 && osPrint.hudUp, 'and both are actually reduced', JSON.stringify(osPrint));
+  await skipBout(sp);
+  await sp.click(`#fight-screen button:has-text("${T('fight.result')}")`);
+  await sp.waitForSelector('#aftermath-screen');
+  await goHub(sp);
+
+  // The override survives a reload — it is the player's, not the session's.
+  await sp.reload();
+  await sp.waitForSelector('#career-screen');
+  assertGate(
+    await sp.evaluate(() => document.documentElement.hasAttribute('data-rm')),
+    'forced reduced motion survives a reload',
+  );
+
+  // Commentary off: the tape alone carries a whole fight.
+  await sp.click('#career-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  await pick(sp, T('settings.motion'), T('settings.opt.system'));
+  assertGate(await pick(sp, T('settings.commentary'), T('settings.opt.off')), 'commentary: "Off" is pressed after clicking it');
+  await sp.click('#settings-screen header a');
+  await sp.waitForSelector('#career-screen');
+  await acceptAFight(sp);
+  await skipWalkout(sp);
+  await sp.waitForTimeout(2800);
+  const noFeed = await sp.locator(`#fight-screen :text-is("${T('fight.commentary')}")`).count();
+  const tapeOpen = await sp.evaluate(() => document.querySelector('#fight-screen details')?.open === true);
+  assertGate(noFeed === 0, 'commentary off: no commentary feed on fight night');
+  assertGate(tapeOpen, 'commentary off: the tape is open from the first frame');
+  const tapeLines = () => sp.evaluate(() => document.querySelector('#fight-screen details')?.innerText.split('\n').filter(Boolean).length ?? 0);
+  await pickPlan(sp);
+  const before = await tapeLines();
+  // Playing is the default once the walkout is gone; press Play only if paused.
+  const toggle = sp.locator(`#fight-screen button:has-text("${T('fight.play')}")`);
+  if ((await toggle.count()) > 0 && !(await toggle.first().isDisabled())) await toggle.first().click();
+  await sp.waitForTimeout(5000);
+  const after = await tapeLines();
+  assertGate(after > before, 'commentary off: the fight plays — the tape grows on its own clock', `${before} -> ${after} lines`);
+  await skipBout(sp);
+  await sp.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`);
+  await sp.click(`#fight-screen button:has-text("${T('fight.result')}")`);
+  const reachedAftermath = await sp.waitForSelector('#aftermath-screen', { timeout: 10_000 }).then(() => true).catch(() => false);
+  assertGate(reachedAftermath, 'commentary off: the fight resolves to its aftermath');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-commentary-off-aftermath.png'), fullPage: true });
+  await goHub(sp);
+
+  // `?` from anywhere — including fight night, which has no back path.
+  await sp.keyboard.press('?');
+  const keyMapOnHub = await sp.evaluate(() => document.querySelector('#key-map')?.open === true);
+  assertGate(keyMapOnHub, '`?` opens the key map on the hub');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-key-map.png') });
+  await sp.keyboard.press('Escape');
+  assertGate(await sp.evaluate(() => document.querySelector('#key-map')?.open === false), 'Esc closes it');
+
+  // Text size: the largest setting, at the narrowest viewport, on the screens
+  // with the most text — no horizontal scroll.
+  await sp.click('#career-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  await pick(sp, T('settings.commentary'), T('settings.opt.on'));
+  assertGate(await pick(sp, T('settings.textSize'), T('settings.opt.larger')), 'text size: "Larger" is pressed after clicking it');
+  const rootPx = await sp.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+  assertGate(rootPx === '20px', 'text size reaches the root (16px x 125%)', rootPx);
+  await sp.setViewportSize({ width: 360, height: 900 });
+  for (const [route, id] of [['/settings', '#settings-screen'], ['/hub', '#career-screen'], ['/offers', '#offers-screen'], ['/camp', '#camp-screen']]) {
+    await sp.goto(BASE_URL + '/#' + route);
+    await sp.waitForSelector(id);
+    await sp.waitForTimeout(200);
+    const { sw, cw } = await sp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+    assertGate(sw <= cw + 1, `larger text @360px, no horizontal scroll: ${route}`, `${sw} vs ${cw}`);
+    if (route === '/settings' || route === '/hub') {
+      await sp.screenshot({ path: path.join(SHOT_DIR, `gate-88-larger-text${route.replace('/', '-')}-360w.png`), fullPage: true });
+    }
+  }
+  await sp.setViewportSize({ width: 1000, height: 900 });
+
+  // Keyboard alone: reach a choice, press it; reach wipe, arm it, confirm it.
+  await sp.goto(BASE_URL + '/#/settings');
+  await sp.waitForSelector('#settings-screen');
+  const reachedNormal = await tabTo(sp, (i) => i.tag === 'BUTTON' && i.text === T('settings.opt.normal')); // Text size is the first group in tab order
+  assertGate(reachedNormal !== null, 'keyboard: Tab reaches a settings choice');
+  await sp.keyboard.press('Enter');
+  // The press re-renders a frame later, so wait for it rather than read at once.
+  const normalPressed = await sp
+    .waitForSelector(`#settings-screen [aria-label="${T('settings.textSize')}"] button[aria-pressed="true"]:text-is("${T('settings.opt.normal')}")`, { timeout: 3_000 })
+    .then(() => true, () => false);
+  assertGate(normalPressed, 'keyboard: a choice is reached by Tab and pressed by Enter');
+  assertGate((await tabTo(sp, (i) => i.text.startsWith(T('settings.save.wipe').replace('…', '')))) !== null, 'keyboard: Tab reaches wipe save');
+  await sp.keyboard.press('Enter');
+  assertGate((await tabTo(sp, (i) => i.text === T('settings.save.confirm'))) !== null, 'keyboard: Tab reaches the confirmation');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-wipe-armed.png'), fullPage: true });
+  await sp.keyboard.press('Enter');
+  await sp.waitForSelector('#title-screen');
+  await sp.waitForTimeout(800); // longer than the save debounce: nothing may write back
+  const titleText = (await sp.innerText('#title-screen')).toLowerCase();
+  const store = await sp.evaluate(() => ({ save: localStorage.getItem('cage:save'), settings: localStorage.getItem('cage:settings') }));
+  assertGate(
+    !new RegExp([T('title.progress.title'), T('title.discarded.title'), T('title.closed.viewCard')].join('|').toLowerCase()).test(titleText) &&
+      titleText.includes(T('title.start').toLowerCase()),
+    "wipe save lands on the title's NO-SAVE branch (not 'discarded')",
+  );
+  assertGate(store.save === null, 'wipe save: no save left in storage, and none written back after', String(store.save));
+  assertGate(store.settings !== null, 'wipe save: settings are kept', store.settings ?? 'null');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-after-wipe.png'), fullPage: true });
+
+  assertGate(sErrors.length === 0, 'settings gate: no console errors', JSON.stringify(sErrors));
+  await sCtx.close();
+}
+
+// Loop 9.11: gesture pads, resolved by touch at 360px in a touch context. Each
+// pad exposes its spec as data attributes and re-arms after it resolves, with the
+// last performance in `#kit-gesture-<id>[data-last]`.
+{
+  console.log('\n--- gesture pads by touch (#/kit, 360px) ---');
+  const gCtx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+  const gp = await gCtx.newPage();
+  const gErrors = [];
+  gp.on('console', (msg) => { if (msg.type() === 'error' && !isDriverNoise(msg)) gErrors.push(msg.text()); });
+  gp.on('pageerror', (err) => gErrors.push('PAGEERROR: ' + String(err)));
+  await gp.goto(BASE_URL + '/#/kit');
+  await gp.waitForSelector('#kit-gestures');
+  const cdp = await gCtx.newCDPSession(gp);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const entry = (id) => `#kit-gesture-${id}`;
+  const padOf = (id) => gp.locator(`${entry(id)} [data-gesture]`);
+  const centre = async (id) => {
+    await padOf(id).scrollIntoViewIfNeeded();
+    const b = await padOf(id).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b };
+  };
+  const lastOf = async (id) => {
+    const v = await gp.getAttribute(entry(id), 'data-last');
+    return v === '' || v === null ? null : Number(v);
+  };
+  /** Wait for a fresh round of this pad (so its started-at is current). */
+  const fresh = async (id) => {
+    await gp.waitForFunction((sel) => {
+      const el = document.querySelector(sel);
+      return el && el.getAttribute('data-started-at') !== null && el.getAttribute('data-phase') === 'running';
+    }, `${entry(id)} [data-gesture]`);
+  };
+  // Measured in one step inside the page: an idle pad times out and re-mounts,
+  // so holding on to its element between calls is a race.
+  const sizeOk = (id) => gp.evaluate((sel) => {
+    const box = document.querySelector(sel).getBoundingClientRect();
+    return box.height >= 48 && box.left >= 24 - 0.5 && box.right <= 360 - 24 + 0.5;
+  }, `${entry(id)} [data-gesture]`);
+  const attempt = async (id, act) => {
+    for (let i = 0; i < 4; i++) {
+      await fresh(id);
+      const before = Number(await gp.getAttribute(entry(id), 'data-round'));
+      await act();
+      await gp.waitForFunction(([sel, r]) => Number(document.querySelector(sel)?.getAttribute('data-round')) > r, [entry(id), before], { timeout: 8000 });
+      const perf = await lastOf(id);
+      if (perf !== null && perf > 0) return perf;
+    }
+    return null;
+  };
+  const attr = (id, name) => gp.getAttribute(`${entry(id)} [data-gesture]`, name);
+
+  const tapPerf = await attempt('tap', async () => {
+    const { x, y } = await centre('tap');
+    const spec = {
+      start: Number(await attr('tap', 'data-zone-start')), width: Number(await attr('tap', 'data-zone-width')),
+      period: Number(await attr('tap', 'data-period-ms')), startedAt: Number(await attr('tap', 'data-started-at')),
+    };
+    const lead = 25; // ms of CDP round trip
+    const wait = await gp.evaluate(async (s) => {
+      const target = (s.start + s.width / 2) * s.period;
+      const now = performance.now();
+      const elapsed = now - s.startedAt;
+      let delay = target - (elapsed % s.period);
+      if (delay < 80) delay += s.period;
+      return delay;
+    }, spec);
+    await gp.waitForTimeout(Math.max(0, wait - lead));
+    await touch('touchStart', x, y);
+    await touch('touchEnd', x, y);
+  });
+  assertGate(tapPerf !== null, 'touch: tap at the zone centre resolves positive', String(tapPerf));
+
+  const swipePerf = await attempt('swipe', async () => {
+    const { x, y } = await centre('swipe');
+    const dir = await attr('swipe', 'data-direction');
+    const cueAt = Number(await attr('swipe', 'data-cue-at'));
+    const startedAt = Number(await attr('swipe', 'data-started-at'));
+    await gp.waitForFunction(([s, tl]) => performance.now() - s > tl + 40, [startedAt, cueAt]);
+    const d = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
+    await touch('touchStart', x, y);
+    await touch('touchMove', x + d[0] / 2, y + d[1] / 2);
+    await touch('touchMove', x + d[0], y + d[1]);
+    await touch('touchEnd', x + d[0], y + d[1]);
+  });
+  assertGate(swipePerf !== null, 'touch: swipe in the cued direction resolves positive', String(swipePerf));
+
+  const holdPerf = await attempt('hold', async () => {
+    const { x, y } = await centre('hold');
+    const sweetStart = Number(await attr('hold', 'data-sweet-start'));
+    const sweetWidth = Number(await attr('hold', 'data-sweet-width'));
+    const charge = Number(await attr('hold', 'data-charge-ms'));
+    await touch('touchStart', x, y);
+    await gp.waitForTimeout((sweetStart + sweetWidth / 2) * charge - 25);
+    await touch('touchEnd', x, y);
+  });
+  assertGate(holdPerf !== null, 'touch: hold released in the sweet spot resolves positive', String(holdPerf));
+
+  const mashPerf = await attempt('mash', async () => {
+    const { x, y } = await centre('mash');
+    const needed = Number(await attr('mash', 'data-taps-needed'));
+    for (let i = 0; i < needed + 2; i++) {
+      await touch('touchStart', x, y);
+      await touch('touchEnd', x, y);
+      await gp.waitForTimeout(40);
+    }
+  });
+  assertGate(mashPerf !== null, 'touch: mash with enough taps resolves positive', String(mashPerf));
+
+  for (const id of ['tap', 'swipe', 'hold', 'mash']) {
+    assertGate(await sizeOk(id), `gesture pad ${id}: >= 48px tall with 24px side insets at 360px`);
+  }
+  const hscroll = await gp.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  assertGate(hscroll, 'gesture kit: no horizontal scroll at 360px');
+  await gp.evaluate((sel) => document.querySelector(sel).scrollIntoView(), entry('tap'));
+  await gp.screenshot({ path: path.join(SHOT_DIR, 'gate-9-11-gestures.png') });
+  assertGate(gErrors.length === 0, 'gesture kit: no console errors', JSON.stringify(gErrors));
+  await gCtx.close();
+}
+
+// Loop 9.14: fight-night decisions. A main event played fully by touch and one
+// by keyboard, a reload right after answering, "Pular para o fim" from every
+// panel, and the four panels audited at 360/768/1280.
+{
+  console.log('\n--- Loop 9.14: fight-night prompt flow ---');
+  /** A fresh career on fight night with a main event (prompts every round). */
+  const newMainEvent = async (p) => {
+    await coldOpen(p);
+    await p.waitForSelector('#title-screen');
+    await startRun(p, 'skip');
+    await acceptAFight(p);
+    await editSave(p, () => {
+      const save = JSON.parse(localStorage.getItem('cage:save'));
+      save.career.activeBout.tier = 'main';
+      // The career seed is random, and a round-one finish would leave no corner
+      // and one prompt to check. A fighter who is hard to hurt and hits softly
+      // goes the distance.
+      Object.assign(save.career.player.attributes, { chin: 99, cardio: 99, power: 20 });
+      localStorage.setItem('cage:save', JSON.stringify(save));
+      localStorage.setItem('cage:settings', JSON.stringify({ motion: 'system', speed: 'fast', commentary: true, textSize: 'normal' }));
+    }, '/fight');
+    await p.waitForSelector('#fight-screen');
+    await skipWalkout(p);
+  };
+
+  for (const mode of ['touch', 'keyboard']) {
+    const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: mode === 'touch', isMobile: mode === 'touch' });
+    const cdp = await ctx.newCDPSession(p);
+    let reloadedAt, nextAfterReload, cutWorked, padOk, seen, answered, tips;
+    // About one random-seed fight in ten still ends in round one, which has no
+    // corner to check; play another one then.
+    for (let attempt = 0; attempt < 4 && !seen?.has('corner'); attempt++) {
+      await newMainEvent(p);
+      reloadedAt = null;
+      nextAfterReload = null;
+      cutWorked = null;
+      padOk = true;
+      seen = new Set();
+      answered = new Set();
+      tips = [];
+      const deadline = Date.now() + 300_000;
+      while (Date.now() < deadline) {
+        const now = await stateOf(p);
+        if (now.result) break;
+        if (now.sheet) seen.add(now.sheet);
+        if (now.sheet === 'plan') await choose(p, mode);
+        else if (now.sheet === 'prompt') {
+          if (reloadedAt !== null && nextAfterReload === null) nextAfterReload = now.index;
+          await choose(p, mode);
+        } else if (now.sheet === 'gesture') {
+          const spec = await answerPrompt(p, cdp, mode);
+          answered.add(now.index);
+          tips.push([spec.gesture, spec.tip]);
+          padOk = padOk && spec.height >= 48 && spec.top >= 800 * 0.55 && (mode === 'touch' || spec.focused);
+          if (reloadedAt === null) {
+            reloadedAt = now.index;
+            await p.reload();
+            await p.waitForSelector('#fight-screen');
+            const after = await stateOf(p);
+            assertGate(!after.walkout && after.sheet !== 'prompt' || after.index !== reloadedAt,
+              `9.14 ${mode}: a reload right after answering does not re-ask that prompt`, JSON.stringify(after));
+            assertGate((await boutOf(p)).prompts[reloadedAt] !== undefined, `9.14 ${mode}: the answer survived the reload`);
+          }
+        } else if (now.sheet === 'corner') {
+          if (cutWorked === null && (await p.locator('[data-cut]').count()) > 0) {
+            await p.click('[data-cut]');
+            const disabled = await p.locator(`[data-sheet="corner"] ${CARDS}:disabled`).count();
+            await p.screenshot({ path: path.join(SHOT_DIR, `gate-914-cut-${mode}.png`) });
+            await p.click('[data-cut-confirm]');
+            await p.waitForTimeout(700);
+            cutWorked = disabled === 5 && (await boutOf(p)).cutWork[now.round] === true;
+          } else await choose(p, mode);
+        } else await p.waitForTimeout(200);
+      }
+    }
+    // Saves are debounced by 500ms, so read them only once that has passed.
+    await p.waitForTimeout(700);
+    const bout = await boutOf(p);
+    const performances = Object.values(bout.prompts).map((answer) => answer.performance);
+    assertGate((await stateOf(p)).result, `9.14 ${mode}: a main event played through to its result`);
+    assertGate(seen.has('plan') && seen.has('prompt') && seen.has('gesture') && seen.has('corner'),
+      `9.14 ${mode}: every panel appeared`, [...seen].join(', '));
+    // A finish can cut the fight short, so compare with what was actually asked.
+    assertGate(bout.autoPrompts.length === 0 && answered.size > 0
+      && Object.keys(bout.prompts).sort().join() === [...answered].map(String).sort().join(),
+      `9.14 ${mode}: every prompt was answered by hand`,
+      `saved ${Object.keys(bout.prompts).join()}; answered ${[...answered].join()}; auto ${bout.autoPrompts.join()}`);
+    assertGate(performances.length > 0 && performances.filter((v) => v > 0).length >= performances.length / 2,
+      `9.14 ${mode}: gestures executed from the pad's own spec score`, performances.map((v) => v?.toFixed(2)).join(' '));
+    assertGate(padOk, `9.14 ${mode}: the pad is >= 48px, in the thumb zone${mode === 'keyboard' ? ' and focused' : ''}`);
+    assertGate(nextAfterReload === null || nextAfterReload > reloadedAt,
+      `9.14 ${mode}: after the reload the next prompt is a later one`, `${reloadedAt} then ${nextAfterReload}`);
+    if (cutWorked !== null) assertGate(cutWorked, `9.14 ${mode}: working the cut disables the calls and is saved`);
+
+    // Loop 9.16: a fresh device is taught each gesture once, and can ask again.
+    const taught = new Set();
+    const onceEach = tips.every(([gesture, tip]) => {
+      const first = !taught.has(gesture);
+      taught.add(gesture);
+      return tip === first;
+    });
+    assertGate(tips.length > 0 && onceEach, `9.16 ${mode}: each gesture's tip shows on its first appearance only`,
+      tips.map(([gesture, tip]) => `${gesture}:${tip ? 'tip' : '-'}`).join(' '));
+    await p.click(`#fight-screen button:text-is("${T('fight.result')}")`);
+    await p.waitForSelector('#fight-screen', { state: 'detached' });
+    await p.evaluate(() => { location.hash = '/settings'; });
+    await p.waitForSelector('#settings-screen');
+    const reset = `#settings-screen button:text-is("${T('settings.tips.reset')}")`;
+    await p.click(reset);
+    await p.waitForSelector(`${reset}:disabled`);
+    const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('cage:settings')).seenTips);
+    assertGate(stored.length === 0, `9.16 ${mode}: "${T('settings.tips.reset')}" brings the tips back`, JSON.stringify(stored));
+    await ctx.close();
+  }
+
+  // "Pular para o fim" from every panel (and the panels themselves, audited).
+  for (const kind of ['plan', 'prompt', 'gesture', 'corner']) {
+    const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: true });
+    await newMainEvent(p);
+    const deadline = Date.now() + 150_000;
+    let now = await stateOf(p);
+    while (now.sheet !== kind && !now.result && Date.now() < deadline) {
+      if (now.sheet === 'prompt' && kind === 'gesture') await p.locator(`[data-sheet] ${CARDS}`).first().click();
+      else if (now.sheet) await p.click('[data-sheet] [data-auto]');
+      else await p.waitForTimeout(200);
+      now = await stateOf(p);
+    }
+    assertGate(now.sheet === kind, `9.14 skip: reached the ${kind} panel`, now.sheet ?? 'none');
+
+    // A gesture is timed; hiding the tab stops its clock while we look at it.
+    const setHidden = (hidden) => p.evaluate((value) => {
+      if (value) Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      else delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    if (kind === 'gesture') await setHidden(true);
+
+    for (const width of [360, 768, 1280]) {
+      await p.setViewportSize({ width, height: width === 360 ? 800 : 900 });
+      await p.waitForTimeout(250);
+      await p.screenshot({ path: path.join(SHOT_DIR, `gate-914-${kind}-${width}.png`) });
+      const violations = await axeScan(p);
+      assertGate(violations.length === 0, `9.14 axe ${kind} @${width}`, violations.length ? JSON.stringify(violations) : 'zero serious/critical');
+      const layout = await p.evaluate(() => {
+        const sheet = document.querySelector('[data-sheet]');
+        const line = [...document.querySelectorAll('[role="log"] p')].pop();
+        const controls = [...(sheet?.querySelectorAll('button, [data-gesture]') ?? [])].map((n) => n.getBoundingClientRect());
+        return {
+          hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+          nearEdge: controls.filter((r) => r.left < 23.5 || r.right > window.innerWidth - 23.5).length,
+          small: controls.filter((r) => r.height < 44).length,
+          sheetTop: sheet?.getBoundingClientRect().top ?? 0,
+          line: line ? { top: line.getBoundingClientRect().top, bottom: line.getBoundingClientRect().bottom } : null,
+          corners: [...document.querySelectorAll('#fight-screen div.corner-red, #fight-screen div.corner-blue')]
+            .map((n) => Math.round(n.getBoundingClientRect().bottom)),
+        };
+      });
+      assertGate(!layout.hscroll, `9.14 ${kind} @${width}: no horizontal scroll`);
+      assertGate(layout.nearEdge === 0 && layout.small === 0, `9.14 ${kind} @${width}: controls are full-size and clear of the edges`,
+        `${layout.nearEdge} near an edge, ${layout.small} short`);
+      if (width === 360 && kind === 'prompt') {
+        assertGate(layout.corners.length === 2 && layout.corners.every((bottom) => bottom <= layout.sheetTop + 1),
+          '9.14 prompt: both corners stay in view above the sheet', `${layout.corners.join(', ')} vs sheet ${Math.round(layout.sheetTop)}`);
+      }
+      if (width === 360 && (kind === 'prompt' || kind === 'corner') && layout.line) {
+        assertGate(layout.line.top >= 0 && layout.line.bottom <= layout.sheetTop + 1,
+          `9.14 ${kind}: the line that set it up stays readable above the sheet`, JSON.stringify(layout));
+      }
+    }
+    await p.setViewportSize({ width: 360, height: 800 });
+    if (kind === 'gesture') await setHidden(false);
+
+    if (kind === 'corner') {
+      const round = (await stateOf(p)).round;
+      await p.click('[data-change-plan]');
+      await p.locator(`[data-sheet="corner"] ${CARDS}`).last().click();
+      await p.waitForTimeout(700);
+      const after = await stateOf(p);
+      assertGate((await boutOf(p)).plans[round] !== undefined && after.sheet === 'corner',
+        '9.14 corner: changing the plan is saved and the corner stays open');
+    }
+
+    await p.click('[data-sheet] [data-skip]');
+    await p.waitForTimeout(700);
+    const skipped = await stateOf(p);
+    const bout = await boutOf(p);
+    assertGate(skipped.sheet === null && skipped.result, `9.14 skip from ${kind}: result showing, no panel left`, JSON.stringify(skipped));
+    assertGate(
+      bout.plans[1] !== undefined && new Set(bout.autoPrompts).size === bout.autoPrompts.length
+        && bout.autoPrompts.every((i) => bout.prompts[i] === undefined),
+      `9.14 skip from ${kind}: every input recorded once`, JSON.stringify(bout));
+    await p.reload();
+    await p.waitForSelector('#fight-screen');
+    await p.waitForTimeout(600);
+    const reloaded = await stateOf(p);
+    assertGate(reloaded.sheet === null && reloaded.result, `9.14 skip from ${kind}: a reload lands on the result`, JSON.stringify(reloaded));
+    await ctx.close();
+  }
+
+  // Loop 9.18: the exit list's third way to fight ("Automático" throughout), and
+  // gestures by touch with the OS asking for reduced motion.
+  console.log('\n--- Loop 9.18: a fully automatic fight, and gestures under reduced motion ---');
+  for (const mode of ['auto', 'reduced motion']) {
+    const { ctx, p } = await openContext({
+      viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true,
+      reducedMotion: mode === 'auto' ? 'no-preference' : 'reduce',
+    });
+    const cdp = await ctx.newCDPSession(p);
+    await newMainEvent(p);
+    if (mode === 'reduced motion') {
+      assertGate(await p.evaluate(() => document.querySelector('[data-rm]') !== null), '9.18: the OS preference reaches fight night');
+    }
+    const deadline = Date.now() + 300_000;
+    let now = await stateOf(p);
+    while (!now.result && Date.now() < deadline) {
+      if (!now.sheet) await p.waitForTimeout(200);
+      else if (mode === 'auto') await p.click('[data-sheet] [data-auto]');
+      else if (now.sheet === 'gesture') await answerPrompt(p, cdp, 'touch');
+      else await choose(p, 'touch');
+      now = await stateOf(p);
+    }
+    await p.waitForTimeout(700);
+    const bout = await boutOf(p);
+    const played = Object.values(bout.prompts).map((answer) => answer.performance);
+    if (mode === 'auto') {
+      assertGate(now.result && played.length === 0 && bout.autoPrompts.length > 0 && bout.plans[1] !== undefined,
+        '9.18 auto: a whole main event on "Automático", nothing recorded as played', `auto ${bout.autoPrompts.join()}`);
+    } else {
+      assertGate(now.result && played.length > 0 && played.filter((v) => v > 0).length >= played.length / 2,
+        '9.18 reduced motion: a main event by touch, and the gestures still score', played.map((v) => v?.toFixed(2)).join(' '));
+    }
+    await ctx.close();
+  }
+}
 
 console.log('\nCONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors, null, 2));
 if (consoleErrors.length > 0) process.exitCode = 1;

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
+import { t } from './i18n';
 import { currentRoute, navigate, useHashRoute } from './router';
-import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
+import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, SETTINGS_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
 import { bookingBlock } from './career/offers';
 import { FightScreen } from './ui/screens/FightScreen';
@@ -13,6 +14,8 @@ import { CareerScreen } from './ui/screens/CareerScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { NewRunScreen } from './ui/screens/NewRunScreen';
+import { SettingsScreen } from './ui/screens/SettingsScreen';
+import { KeyMapDialog } from './ui/components/KeyMap';
 import { Sprite } from './ui/sprite/Sprite';
 // Aliased: `DeferredScreen`'s own local is called `Screen` (the component it
 // loaded), and the layout primitive needs a name that does not collide with it.
@@ -119,15 +122,12 @@ function DeferredScreen({ route }: { route: string }) {
       <Screens
         register="file"
         id={failed ? 'deferred-error' : 'deferred-loading'}
-        title={failed ? "That screen didn't load" : 'Loading'}
-        back={{ href: HUB_ROUTE, label: 'Career file' }}
+        title={failed ? t('app.error.title') : t('app.loading.title')}
+        back={{ href: HUB_ROUTE, label: t('app.back.career') }}
       >
         {failed ? (
           <Sheet>
-            <p>
-              This part of the game is fetched when you first open it, and the request
-              failed. Your career is safe — it is saved on this device, not in that file.
-            </p>
+            <p>{t('app.error.body')}</p>
             {/* A RELOAD, not a re-import, and the difference is measurable.
                 The first version bumped a counter in the effect's deps to call
                 `import()` again — and the browser never re-requested the file:
@@ -137,10 +137,10 @@ function DeferredScreen({ route }: { route: string }) {
                 found in "rest in camp" and 8.6 found in the ladder's empty
                 state. Reloading clears the module map, and the route rides in
                 the hash, so the player lands back where they were. */}
-            <Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>
+            <Button variant="primary" onClick={() => window.location.reload()}>{t('app.error.retry')}</Button>
           </Sheet>
         ) : (
-          <p aria-live="polite">Loading…</p>
+          <p aria-live="polite">{t('app.loading.line')}</p>
         )}
       </Screens>
     );
@@ -236,7 +236,11 @@ function Routed() {
   // being watched and the total it is a proxy for in opposite directions.
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
-  // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on them.
+  // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on
+  // them. The SCREEN is eager and its DECK is not (content/lifeDeck.ts, fetched
+  // by the screen): route-splitting the screen itself was measured and hoisted
+  // a third eager chunk with its own stylesheet, CSS gzip 6.81 -> 7.16KB — the
+  // trap §15.9 documents for `#/aftermath` and `#/chargen`, on a third route.
   if (route === LIFE_ROUTE) return <LifeScreen />;
   // Loop 8.5 (§16.3 rows 9-10): the slate, and one opponent read at the
   // player's own fidelity. `#/scout/:i` is the app's only parameterised route,
@@ -254,6 +258,8 @@ function Routed() {
   // steps and a reveal, not a panel on this one — but this is now the only way
   // a player reaches it without typing a hash.
   if (route === NEW_RUN_ROUTE) return <NewRunScreen />;
+  // Loop 8.8 (§16.3 row 15): the last row of the table.
+  if (route === SETTINGS_ROUTE) return <SettingsScreen />;
 
   // Loop 8.2: `#/` and `#/hub` are two screens now, which is the whole point of
   // the loop. Until this line they were one — the career file's no-career branch
@@ -278,6 +284,8 @@ export function App() {
     <>
       <Sprite />
       <Routed />
+      {/* Loop 8.8: `?` opens the key map from any screen, fight night included. */}
+      <KeyMapDialog />
     </>
   );
 }

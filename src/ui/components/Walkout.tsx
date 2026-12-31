@@ -19,6 +19,7 @@
 // codebase's first JS-side prefers-reduced-motion check.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { t } from '../../i18n';
 import { FighterIdentity } from './FighterIdentity';
 import { ScenePlate } from './ScenePlate';
 import { TaleOfTheTape } from './TaleOfTheTape';
@@ -39,9 +40,11 @@ const BEAT_TIMING = {
   done: 2500, // overlay fully gone, HUD takes over
 } as const;
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+// Loop 8.8: the check moved to ui/prefs.ts so the player's override reaches it.
+// Re-exported here because CountUp, AftermathScreen and FightScreen import it
+// from this file, and churning three imports buys nothing.
+export { prefersReducedMotion } from '../prefs';
+import { prefersReducedMotion } from '../prefs';
 
 interface WalkoutProps {
   fighterA: Fighter;
@@ -117,6 +120,7 @@ export function Walkout({ fighterA, fighterB, pillarsA, pillarsB, onDone }: Walk
       data-blue-in={beats.blueIn || undefined}
       data-vs-in={beats.vsIn || undefined}
       data-tape-in={beats.tapeIn || undefined}
+      data-walkout
       aria-hidden="true"
     >
       <div class={styles.tunnel}>
@@ -133,7 +137,7 @@ export function Walkout({ fighterA, fighterB, pillarsA, pillarsB, onDone }: Walk
         </div>
       </div>
 
-      <div class={styles.vsGlyph}>VS</div>
+      <div class={styles.vsGlyph}>{t('fight.vs')}</div>
 
       <div class={styles.tape}>
         <TaleOfTheTape fighterA={fighterA} fighterB={fighterB} pillarsA={pillarsA} pillarsB={pillarsB} animated />

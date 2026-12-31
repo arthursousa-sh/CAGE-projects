@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { titleBranch, type TitleBranch } from '../src/ui/screens/TitleScreen';
+import { t } from '../src/i18n';
 import { HUB_ROUTE, resolveRoute, TITLE_ROUTE } from '../src/routes';
 import { loadCareer, type LoadStatus } from '../src/state/persist';
 import { initialCareerState, type CareerState } from '../src/state/store';
@@ -30,7 +31,7 @@ import type { ActiveBout } from '../src/career/bout';
 const STORAGE_KEY = 'cage:save';
 
 const player = { id: 'player-1', name: 'Test Fighter' } as unknown as Fighter;
-const bout = { index: 0, tactics: {}, momentOverrides: {}, roundsRevealed: 0 } as unknown as ActiveBout;
+const bout = { index: 0, tactics: {}, prompts: {}, roundsRevealed: 0 } as unknown as ActiveBout;
 
 const noCareer: CareerState = initialCareerState;
 const active: CareerState = { ...initialCareerState, seed: 's', player };
@@ -158,7 +159,7 @@ describe('§16.2 — a save this build cannot read reaches the discarded branch'
 
   // The loop spec says "a hand-written version-2 envelope". It is written by
   // hand exactly as specified — and version 2 is genuinely unreadable, because
-  // `SAVE_VERSION` has since moved to 10. That is the realistic shape of this
+  // `SAVE_VERSION` has since moved to 11. That is the realistic shape of this
   // failure: not a save from the future, but one from an older build a returning
   // player still has in their browser. The number is deliberately NOT imported
   // from persist.ts — a test that computed "some version that is not the current
@@ -267,7 +268,8 @@ describe('§16.3 row 1 — every branch offers a way forward', () => {
   // trace"). A screen that caught the error and said nothing would pass every
   // other test in this file.
   it('explains a discarded save in prose, with no error object in sight', () => {
-    expect(source).toMatch(/could not be read/);
+    expect(source).toContain("t('title.discarded.body')");
+    expect(t('title.discarded.body')).toMatch(/não pôde ser lida/);
     expect(source).not.toMatch(/\.stack\b|console\.error/);
   });
 

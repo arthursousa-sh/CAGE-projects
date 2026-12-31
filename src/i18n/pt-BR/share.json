@@ -1,0 +1,10 @@
+{
+  "share.title": "CAGE — {name} ({archetype})",
+  "share.stats": "{record} · {finishes} · Nota {grade}",
+  "share.finishes.zero": "nenhuma pela via rápida",
+  "share.finishes.one": "{count} pela via rápida",
+  "share.finishes.other": "{count} pela via rápida",
+  "share.retired": "Aposentado",
+  "share.active": "Ativo",
+  "share.unranked": "Sem ranking"
+}

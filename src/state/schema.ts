@@ -61,6 +61,13 @@ export const OriginSchema = z.object({
 
 const FightMethodSchema = z.enum(['KO', 'TKO', 'SUB', 'UD', 'SD', 'MD', 'DRAW']);
 
+export const PromptSituationSchema = z.enum([
+  'feetOffence', 'feetDefence', 'takedownTheirs', 'takedownYours',
+  'groundTop', 'groundBottom', 'subTheirs', 'subYours', 'hurtYou', 'hurtThem',
+]);
+
+export const GamePlanIdSchema = z.enum(['groundEarly', 'distance', 'pressure', 'counter']);
+
 export const FightEventSchema = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('strike'),
@@ -84,14 +91,20 @@ export const FightEventSchema = z.discriminatedUnion('t', [
     round: z.number().int(),
   }),
   z.object({ t: z.literal('cornerCall'), round: z.number().int(), tacticId: z.string() }),
+  z.object({ t: z.literal('gamePlan'), round: z.number().int(), who: z.string(), planId: GamePlanIdSchema }),
   z.object({
-    t: z.literal('playerMoment'),
+    t: z.literal('prompt'),
     round: z.number().int(),
     index: z.number().int().min(0),
-    kind: z.enum(['scramble', 'submissionEscape', 'finishingSequence']),
+    situation: PromptSituationSchema,
+    action: z.string(),
+    opponentAction: z.string(),
     outcome: z.enum(['success', 'fail']),
     played: z.boolean(),
+    self: z.object({ stamina: z.number(), hurt: z.boolean(), cut: z.number().int().min(0) }),
   }),
+  z.object({ t: z.literal('cut'), round: z.number().int(), who: z.string(), level: z.number().int().min(1).max(3) }),
+  z.object({ t: z.literal('cutWork'), round: z.number().int(), who: z.string(), level: z.number().int().min(0).max(2) }),
   z.object({
     t: z.literal('roundEnd'),
     round: z.number().int(),
@@ -252,8 +265,19 @@ export const CareerStateSchema = z.object({
       // re-derived), and loads untouched. `SAVE_VERSION` stays at 10 because
       // bumping it would discard every one of those careers to fix a bout.
       slot: z.number().int().min(0),
+      // Loop 9.12 (SAVE_VERSION 11): the bout carries its tier, the player's
+      // plans, cut work, answered prompts and the prompts left on Automatico.
+      // All required — a v10 bout has none of them, so loadCareer drops a v10 bout
+      // (and keeps the career) rather than backfilling.
+      tier: z.enum(['prelim', 'main', 'title']),
+      plans: z.record(z.coerce.number().int(), GamePlanIdSchema),
       tactics: z.record(z.coerce.number().int(), TacticIdSchema),
-      momentOverrides: z.record(z.coerce.number().int(), z.number()),
+      cutWork: z.record(z.coerce.number().int(), z.boolean()),
+      prompts: z.record(
+        z.coerce.number().int(),
+        z.object({ action: z.string().min(1), performance: z.number().min(-1).max(1) }),
+      ),
+      autoPrompts: z.array(z.number().int().min(0)),
       roundsRevealed: z.number().int().min(0),
     })
     .nullable(),
@@ -347,7 +371,8 @@ export const PredicateSchema = z.record(z.string().min(1), PredicateClauseSchema
 
 export const BeatKindSchema = z.enum([
   'open', 'exchange', 'takedown', 'stuffed', 'ground', 'standup', 'submission',
-  'rocked', 'moment', 'corner', 'roundEnd', 'finish', 'decision',
+  'rocked', 'corner', 'roundEnd', 'finish', 'decision',
+  'plan', 'promptSetup', 'promptOutcome', 'cut',
 ]);
 
 export const NarrationVoiceSchema = z.enum(['pbp', 'colour']);
@@ -374,26 +399,40 @@ export const NarrationPoolSchema = z.object({
   lines: z.array(NarrationLineSchema).min(1),
 });
 
-// Loop 7.6 (§16.5): nickname pools. One entry is a word plus its base weight
+// Loop 7.6 (§16.5): nickname pools. One entry is a part plus its base weight
 // and, optionally, the archetypes and nationalities it leans toward — an entry
 // with neither is universal. Leaning is a weight multiplier rather than a
 // filter, so a Polish striker can still draw a Brazilian-flavoured word; the
 // pools would read as five separate games otherwise.
-export const NicknamePartSchema = z.object({
-  word: z.string().min(1),
+const nicknameLean = {
   weight: z.number().positive(),
   archetypes: z.array(z.string()).optional(),
   nationalities: z.array(z.string()).optional(),
+};
+
+// pt-BR (Loop 9.15): the noun comes first and the adjective agrees with its
+// grammatical gender ("Martelo Pesado", "Muralha Calada").
+export const NicknameNounSchema = z.object({
+  text: z.string().min(1),
+  gender: z.enum(['m', 'f']),
+  ...nicknameLean,
 });
+export const NicknameAdjectiveSchema = z.object({
+  m: z.string().min(1),
+  f: z.string().min(1),
+  ...nicknameLean,
+});
+export const NicknameStandaloneSchema = z.object({ text: z.string().min(1), ...nicknameLean });
 
 export const NicknameContentSchema = z.object({
-  /** Share of nicknamed fighters that get "{adjective} {noun}" rather than a
+  /** Share of nicknamed fighters that get "{noun} {adjective}" rather than a
    *  standalone. Not the assignment rate — that lives in identity.ts, because
    *  §16.5 states it as a design rule ("roughly 65%"), not a tuning knob. */
   twoPartChance: z.number().min(0).max(1),
-  adjectives: z.array(NicknamePartSchema).min(1),
-  nouns: z.array(NicknamePartSchema).min(1),
-  standalone: z.array(NicknamePartSchema).min(1),
+  order: z.literal('nounAdjective'),
+  adjectives: z.array(NicknameAdjectiveSchema).min(1),
+  nouns: z.array(NicknameNounSchema).min(1),
+  standalone: z.array(NicknameStandaloneSchema).min(1),
 });
 
 // The amateur wrapper's 6 formative moments (DESIGN.md §9.1). statDeltas is
@@ -496,6 +535,10 @@ export const JudgeSchema = z.object({
   noise: z.number().min(0),
 });
 
+const TierBalanceSchema = z.object({
+  promptsPerRound: z.array(z.number().int().min(0)).min(1),
+});
+
 export const BalanceSchema = z.object({
   k: z.number(),
   kFinish: z.number(),
@@ -508,7 +551,13 @@ export const BalanceSchema = z.object({
   fadedStaminaThreshold: z.number(),
   baseStrikeDamage: z.number(),
   dominantRoundThreshold: z.number(),
-  roundsPerFight: z.number().int().min(1),
+  tiers: z.object({
+    prelim: TierBalanceSchema,
+    main: TierBalanceSchema,
+    title: TierBalanceSchema,
+  }),
+  mainEventMaxRanking: z.number().int().min(1),
+  mainEventMinHype: z.number().min(0),
   ticksPerRound: z.number().int().min(1),
   ticksPerCheck: z.number().int().min(1),
   takedownAttemptChance: z.number().min(0).max(1),
@@ -527,12 +576,17 @@ export const BalanceSchema = z.object({
   protectLeadDefenseBonus: z.number(),
   headhuntPowerMultiplier: z.number().min(0),
   headhuntStrikingPenalty: z.number(),
-  maxMomentsPerFight: z.number().int().min(0),
-  momentTriggerChance: z.number().min(0).max(1),
-  kMoment: z.number(),
-  momentSuccessStrikingBonus: z.number(),
-  momentFailStrikingPenalty: z.number(),
-  momentSkillSwing: z.number().min(0),
+  kPrompt: z.number().positive(),
+  promptSkillSwing: z.number().min(0),
+  promptSubBonus: z.number(),
+  // Loop 9.8: cuts. A landed strike of at least cutMinDamage opens or worsens a
+  // cut with probability cutChance; each level takes cutDefencePenalty off the
+  // fighter's striking defence; the corner works a cut automatically from
+  // cutWorkAutoLevel.
+  cutMinDamage: z.number().min(0),
+  cutChance: z.number().min(0).max(1),
+  cutDefencePenalty: z.number().min(0),
+  cutWorkAutoLevel: z.number().int().min(1),
   weeklyDecay: z.object({
     partner: z.number(),
     hype: z.number(),
@@ -577,4 +631,76 @@ export const BalanceSchema = z.object({
   lifeGainPerEnergy: z.number().min(0),
   weightCutGainPerEnergy: z.number().min(0),
   cutQualityThreshold: z.number().min(0).max(100),
+  // Loop 9.10: gesture difficulty (src/fight/qte.ts).
+  qte: z.object({
+    stateMult: z.object({
+      lowStaminaBelow: z.number(),
+      lowStamina: z.number().positive(),
+      hurt: z.number().positive(),
+      cutPerLevel: z.number().min(0),
+      firstTime: z.number().positive(),
+    }),
+    tap: z.object({
+      baseWidth: z.number(), statSlope: z.number(), oppSpeedSlope: z.number(),
+      periodMs: z.number().positive(), minWidth: z.number(), maxWidth: z.number(),
+      startMin: z.number(), startMax: z.number(), missScale: z.number().positive(),
+    }),
+    swipe: z.object({
+      baseWindowMs: z.number(), speedSlope: z.number(), iqWindowSlope: z.number(),
+      strikeMs: z.number(), iqTellSlope: z.number(), tellIqBase: z.number(),
+      minWindowMs: z.number(), maxWindowMs: z.number(),
+      minTellMs: z.number(), maxTellMs: z.number(),
+    }),
+    hold: z.object({
+      baseWidth: z.number(), statSlope: z.number(), chargeMs: z.number().positive(),
+      minWidth: z.number(), maxWidth: z.number(), startMin: z.number(), startMax: z.number(),
+    }),
+    mash: z.object({
+      baseTaps: z.number(), statSlope: z.number(), baseTimeMs: z.number().positive(),
+      staminaFloor: z.number(), staminaWeight: z.number(),
+      minTaps: z.number().int(), maxTaps: z.number().int(),
+    }),
+  }),
 });
+
+export const WindowModsSchema = z.object({
+  ticks: z.number().int().positive(),
+  ownStriking: z.number().optional(),
+  ownDefence: z.number().optional(),
+  power: z.number().positive().optional(),
+  drain: z.number().optional(),
+  takedownChance: z.number().min(0).max(1).optional(),
+  groundStriking: z.number().optional(),
+  control: z.number().optional(),
+  escape: z.number().optional(),
+}).strict();
+
+export const ActionDefSchema = z.object({
+  id: z.string().min(1),
+  situation: PromptSituationSchema,
+  gesture: z.enum(['tap', 'swipe', 'hold', 'mash', 'none']),
+  pillar: z.enum(['striking', 'grappling', 'durability', 'mind']),
+  base: z.number(),
+  immediate: z.enum(['takedown', 'defendTakedown', 'escape', 'sub', 'defendSub', 'abandon']).optional(),
+  strikeOnSuccess: z.literal(true).optional(),
+  standOnSuccess: z.literal(true).optional(),
+  onSuccess: WindowModsSchema,
+  onFail: WindowModsSchema,
+}).strict();
+
+export const ActionCatalogSchema = z.array(ActionDefSchema).min(1);
+
+export const GamePlanSchema = z.object({
+  id: GamePlanIdSchema,
+  tactics: z.array(TacticIdSchema).min(1),
+  defaults: z.object({
+    feetOffence: z.string().min(1), feetDefence: z.string().min(1),
+    takedownTheirs: z.string().min(1), takedownYours: z.string().min(1),
+    groundTop: z.string().min(1), groundBottom: z.string().min(1),
+    subTheirs: z.string().min(1), subYours: z.string().min(1),
+    hurtYou: z.string().min(1), hurtThem: z.string().min(1),
+  }).strict(),
+  fitsArchetypes: z.array(z.string().min(1)),
+}).strict();
+
+export const GamePlansSchema = z.array(GamePlanSchema).length(4);

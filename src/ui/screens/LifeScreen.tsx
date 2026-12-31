@@ -19,11 +19,12 @@
 // option carrying an honest consequence chip. That the two screens share the
 // component is the point — the player learns to read a chip once.
 
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { resolveLifeEventChoice } from '../../career/events';
 import { drawWeekEvent, optionChip } from '../../career/weekEvent';
 import { buildDailySetup } from '../../career/daily';
-import { amateurMoments, lifeEvents } from '../../content';
+import { amateurMoments } from '../../content';
+import { t } from '../../i18n';
 import { useCageStore } from '../../state/store';
 import { HUB_ROUTE } from '../../routes';
 import { navigate } from '../../router';
@@ -32,11 +33,40 @@ import { ChoiceCard } from '../components/ChoiceCard';
 import { Meter } from '../components/Meter';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
-import type { LifeEventOption } from '../../state/schema';
+import type { LifeEvent, LifeEventOption } from '../../state/schema';
 
 // §16.3 row 8: the exit is the hub, and it is a link like every other back path
 // so `Screen` renders it in the one voice the whole File register uses.
-const LIFE_BACK = { href: HUB_ROUTE, label: 'Career file' };
+const lifeBack = () => ({ href: HUB_ROUTE, label: t('app.back.career') });
+
+// DESIGN.md §15.9's structural cut. The deck is ~40KB of authored text and is
+// fetched, not bundled: a dynamic import of content/lifeDeck.ts, which nothing
+// eager imports statically (tests/daily.spec.ts asserts it). The SCREEN stays
+// eager — splitting the route hoists a shared-component chunk with its own
+// stylesheet and blows §15.9's CSS gzip line, measured at 7.16/7KB.
+//
+// One promise per page. A failed fetch stays failed — the module map caches the
+// rejection, which is why the retry below is a reload (post-8.6 review, #4).
+type Deck = readonly LifeEvent[];
+let deckRequest: Promise<Deck> | null = null;
+export function preloadLifeDeck(): Promise<Deck> {
+  return (deckRequest ??= import('../../content/lifeDeck').then((m) => m.lifeEvents));
+}
+
+function useLifeDeck(): Deck | null | 'failed' {
+  const [deck, setDeck] = useState<Deck | null | 'failed'>(null);
+  useEffect(() => {
+    let live = true;
+    preloadLifeDeck().then(
+      (d) => { if (live) setDeck(d); },
+      () => { if (live) setDeck('failed'); },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return deck;
+}
 
 export function LifeScreen() {
   const career = useCageStore((s) => s.career);
@@ -47,6 +77,7 @@ export function LifeScreen() {
   // straight to the hub would show the consequence chip and never the prose the
   // event was written for.
   const [answered, setAnswered] = useState<LifeEventOption | null>(null);
+  const lifeEvents = useLifeDeck();
 
   // Loop 8.1: `resolveRoute` sends a player with no career to the title before
   // this screen mounts, so this branch is unreachable through the router. It
@@ -54,9 +85,9 @@ export function LifeScreen() {
   // directly — §16.3 gives every screen an empty state, not a crash.
   if (!career.player) {
     return (
-      <Screen register="file" id="life-screen" title="Life" back={LIFE_BACK}>
+      <Screen register="file" id="life-screen" title={t('life.title')} back={lifeBack()}>
         <Sheet>
-          <p>No active career — start one first.</p>
+          <p>{t('life.empty')}</p>
         </Sheet>
       </Screen>
     );
@@ -66,8 +97,9 @@ export function LifeScreen() {
   // every player on that date answers the same events in the same sequence.
   // `drawWeekEvent` ignores this for a normal run — the seed is what decides
   // which branch it takes, not the caller.
-  const deckOrder = buildDailySetup(career.seed, amateurMoments, lifeEvents).eventDeckOrder;
-  const event = drawWeekEvent(career, career.week, lifeEvents, deckOrder);
+  const deck = Array.isArray(lifeEvents) ? lifeEvents : null;
+  const deckOrder = deck ? buildDailySetup(career.seed, amateurMoments, deck).eventDeckOrder : [];
+  const event = deck ? drawWeekEvent(career, career.week, deck, deckOrder) : null;
 
   function choose(option: LifeEventOption) {
     if (!event) return;
@@ -85,35 +117,48 @@ export function LifeScreen() {
     <Screen
       register="file"
       id="life-screen"
-      eyebrow={`Week ${career.week + 1} · ${career.player.name}`}
-      title="Life"
+      eyebrow={t('life.eyebrow', { week: career.week + 1, name: career.player.name })}
+      title={t('life.title')}
       plate="home"
-      back={LIFE_BACK}
+      back={lifeBack()}
     >
-      <Sheet title="Standing">
-        <Meter label="Training partners" value={career.lifeBars.trainingPartners} />
-        <Meter label="Personal life" value={career.lifeBars.partner} />
-        <Meter label="Sponsors" value={career.lifeBars.sponsors} />
+      <Sheet title={t('life.standing.title')}>
+        <Meter label={t('life.bar.trainingPartners')} value={career.lifeBars.trainingPartners} />
+        <Meter label={t('life.bar.partner')} value={career.lifeBars.partner} />
+        <Meter label={t('life.bar.sponsors')} value={career.lifeBars.sponsors} />
       </Sheet>
 
-      {answered ? (
+      {lifeEvents === 'failed' ? (
+        // The deck is fetched on first visit; a failed fetch is still a screen
+        // with a way out (Screen's back link) and a control that works.
+        <Sheet title={t('life.week.title')}>
+          <p>{t('life.failed')}</p>
+          <Button variant="primary" onClick={() => window.location.reload()}>
+            {t('app.error.retry')}
+          </Button>
+        </Sheet>
+      ) : !deck ? (
+        <Sheet title={t('life.week.title')}>
+          <p aria-live="polite">{t('app.loading.line')}</p>
+        </Sheet>
+      ) : answered ? (
         // The outcome. The chip said what the choice would cost; this says what
         // happened, which is the half the events were actually written for.
-        <Sheet title="How it went">
+        <Sheet title={t('life.outcome.title')}>
           <p>{answered.text}</p>
           <Button variant="primary" block onClick={() => navigate(HUB_ROUTE)}>
-            Back to the career file
+            {t('common.backToFile')}
           </Button>
         </Sheet>
       ) : event ? (
-        <Sheet title="This week">
+        <Sheet title={t('life.week.title')}>
           <p style={{ marginBottom: 'var(--sp-4)' }}>{event.prompt}</p>
           {/* A wrapping ROW, not a column, and that is `ChoiceCard`'s doing rather
               than a taste call: its `flex: 1 1 220px` names 220px as a BASIS,
               which is a width in a row and a height in a column. Stacked
               vertically the cards grow to fill the sheet and each option gets a
               tall empty box under its chip. Fight night has always laid them out
-              this way (`CornerChoice`), so matching it is also the register
+              this way (`CornerPanel`), so matching it is also the register
               staying consistent — a choice card looks like a choice card
               wherever the player meets one. */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
@@ -131,10 +176,10 @@ export function LifeScreen() {
         // §16.3 row 8's empty state, in its own words: "deck exhausted ->
         // nothing this week". A quiet week is a real outcome, not a failure, so
         // it says so plainly and still offers the way out.
-        <Sheet title="This week">
-          <p>Nothing this week. A quiet one — no calls, no favours asked.</p>
+        <Sheet title={t('life.week.title')}>
+          <p>{t('life.quiet')}</p>
           <Button variant="primary" block onClick={() => navigate(HUB_ROUTE)}>
-            Back to the career file
+            {t('common.backToFile')}
           </Button>
         </Sheet>
       )}

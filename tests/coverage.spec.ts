@@ -25,8 +25,9 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightResult, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
-import { archetypes } from '../src/content';
+import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { answerPrompts, firstFourPlayed } from './support/prompts';
+import { actions, archetypes, gamePlans as plans } from '../src/content';
 import { loadNarration } from '../src/content/narration';
 import { extractBeats } from '../src/narration/beats';
 import { narrateBeats, predicateHolds } from '../src/narration/select';
@@ -81,8 +82,13 @@ function bout(n: number): FightResult {
     a: { cutQuality: 'clean', rounds },
     b: { cutQuality: 'clean', rounds: { ...rounds } },
   };
-  const moments: MomentOverrides = n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 };
-  return simulateFight(a, b, tactics, mulberry32(n), moments);
+  // Half the sample auto-resolves every prompt; the other half answers the first four.
+  // A third of the sample changes plan at the first break, so the mid-fight
+  // plan beat and the corner's plan switch are both exercised.
+  const switches = n % 3 === 0 ? { a: { 1: 'pressure', 2: 'counter' } as const } : undefined;
+  const simulate = (prompts: PromptInputs) =>
+    simulateFight(a, b, tactics, mulberry32(n), { prompts, plans: switches });
+  return n % 2 === 0 ? simulate({}) : answerPrompts(simulate, firstFourPlayed);
 }
 
 const SAMPLE = 400;
@@ -120,7 +126,6 @@ const narrated = Array.from({ length: SAMPLE }, (_, n) => {
 /** The eight kinds Loop 7.13 authors, with §16.6's floors. */
 const ACTION_FLOORS: Partial<Record<BeatKind, number>> = {
   exchange: 40,
-  moment: 18,
   takedown: 14,
   stuffed: 12,
   rocked: 12,
@@ -160,19 +165,6 @@ describe("§16.6's coverage matrix — action beats (Loop 7.13)", () => {
     for (const line of linesOn('exchange').filter((line) => !line.id.startsWith('fallback-'))) {
       const clause = line.when?.ground;
       expect(clause, `exchange line '${line.id}' does not say whether it is a ground line`).toBeDefined();
-    }
-  });
-
-  it('moment carries at least 3 lines per kind x outcome', () => {
-    for (const momentKind of ['scramble', 'submissionEscape', 'finishingSequence']) {
-      for (const outcome of ['success', 'fail']) {
-        const lines = linesOn('moment').filter(
-          (line) =>
-            line.when?.momentKind && 'eq' in line.when.momentKind && line.when.momentKind.eq === momentKind &&
-            line.when?.outcome && 'eq' in line.when.outcome && line.when.outcome.eq === outcome,
-        );
-        expect(lines.length, `moment/${momentKind}/${outcome} has ${lines.length}`).toBeGreaterThanOrEqual(3);
-      }
     }
   });
 
@@ -286,6 +278,53 @@ describe("§16.6's coverage matrix — frame beats and the corner (Loop 7.14)", 
     // §16.6's floor table: "plus >=60 lines tagged voice: 'colour'".
     const colour = pool.filter((line) => line.voice === 'colour');
     expect(colour.length, `the pool has ${colour.length} colour lines`).toBeGreaterThanOrEqual(60);
+  });
+});
+
+// --- Loop 9.15: the fight-night beats ----------------------------------------
+
+const authored = (kind: BeatKind) => linesOn(kind).filter((line) => !line.id.startsWith('fallback-'));
+const eq = (line: NarrationLine, fact: string, value: string | boolean) => {
+  const clause = line.when?.[fact];
+  return !!clause && 'eq' in clause && clause.eq === value;
+};
+
+describe("the coverage matrix — plan, prompts, cuts and corner work (Loop 9.15)", () => {
+  it('has at least 2 plan lines per game plan', () => {
+    for (const plan of plans) {
+      const count = authored('plan').filter((line) => eq(line, 'planId', plan.id)).length;
+      expect(count, `plan/${plan.id}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('has at least 3 setup lines per situation', () => {
+    for (const situation of new Set(actions.map((action) => action.situation))) {
+      const count = authored('promptSetup').filter((line) => eq(line, 'situation', situation)).length;
+      expect(count, `promptSetup/${situation}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('has outcome lines for every action: 2 per result with a gesture, 1 without', () => {
+    for (const action of actions) {
+      const forAction = authored('promptOutcome').filter((line) => eq(line, 'action', action.id));
+      if (action.gesture === 'none') {
+        expect(forAction.length, `promptOutcome/${action.id}`).toBeGreaterThanOrEqual(1);
+        continue;
+      }
+      for (const outcome of ['success', 'fail']) {
+        const count = forAction.filter((line) => eq(line, 'outcome', outcome)).length;
+        expect(count, `promptOutcome/${action.id}/${outcome}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('has at least 6 cut lines and 4 corner lines for working a cut', () => {
+    expect(authored('cut').length).toBeGreaterThanOrEqual(6);
+    expect(authored('corner').filter((line) => eq(line, 'workCut', true)).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps at least the 204 lines §16.6 started from', () => {
+    expect(pool.length).toBeGreaterThanOrEqual(204);
   });
 });
 
@@ -437,7 +476,8 @@ describe('what a bout sounds like', () => {
     // narrated from the unconditional fallback, which is by definition allowed
     // to repeat. 7.14 landed those pools, so the scoping is gone and this now
     // covers every line a bout can fire.
-    for (const [n, { lines }] of narrated.entries()) {
+    for (const [n, entry] of narrated.entries()) {
+      const lines = entry.lines;
       const seen = new Set<string>();
       for (const line of lines) {
         expect(seen.has(line.lineId), `bout ${n} repeated line '${line.lineId}'`).toBe(false);

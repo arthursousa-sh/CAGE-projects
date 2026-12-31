@@ -28,7 +28,8 @@
 //   cutQuality  classifyCut(weightCutProgress)     — reset only at aftermath
 //
 // What is left is the player's own input — which corner calls they made, which
-// moments they played — plus how far they had watched. That is what a save
+// prompts they answered (moments until Loop 9.7) — plus how far they had
+// watched. That is what a save
 // cannot reconstruct, and it is all a save needs: "determinism is doing work a
 // save file normally could not."
 
@@ -38,7 +39,9 @@ import type {
   CutQuality,
   Fighter,
   FightResult,
-  MomentOverrides,
+  FightTier,
+  GamePlanId,
+  PromptInputs,
   TacticId,
   Tactics,
 } from '../engine/types';
@@ -68,10 +71,18 @@ export interface ActiveBout {
    * fought come apart silently and only for some slots.
    */
   slot: number;
+  /** The accepted offer's tier: sets the round count and prompt budget. */
+  tier: FightTier;
+  /** The player's game plan by round; 1 = pre-fight. Empty = the archetype's default. */
+  plans: Record<number, GamePlanId>;
   /** Corner calls, keyed by the round they apply to (§6.7). */
   tactics: Record<number, TacticId>;
-  /** Played-moment outcomes, keyed by moment index (§7). */
-  momentOverrides: MomentOverrides;
+  /** Corner cut work by round (Loop 9.8). A round without an entry follows the automatic rule. */
+  cutWork: Record<number, boolean>;
+  /** Side a's answered prompts, keyed by prompt index (Loop 9.7). */
+  prompts: PromptInputs;
+  /** Prompt indexes the player let resolve with "Automatico" (plan default, performance 0). */
+  autoPrompts: number[];
   /**
    * The last round the player has watched to its end.
    *
@@ -83,8 +94,11 @@ export interface ActiveBout {
 }
 
 /** A bout that has been accepted but not yet watched. */
-export function newActiveBout(index: number, slot = 0): ActiveBout {
-  return { index, slot, tactics: {}, momentOverrides: {}, roundsRevealed: 0 };
+export function newActiveBout(index: number, slot: number, tier: FightTier): ActiveBout {
+  return {
+    index, slot, tier, plans: {}, tactics: {}, cutWork: {}, prompts: {}, autoPrompts: [],
+    roundsRevealed: 0,
+  };
 }
 
 /**
@@ -105,9 +119,16 @@ export interface RunBoutInput {
   player: Fighter;
   opponent: Fighter;
   cutQuality: CutQuality;
+  /** Sets the bout's round count and prompt budget (Loop 9.5). */
+  tier: FightTier;
+  /** The player's game plan by round; 1 = pre-fight. Empty = the archetype's default. */
+  plans: Record<number, GamePlanId>;
   /** The player's corner calls. The opponent's corner is not modelled (§6.7). */
   tactics: Record<number, TacticId>;
-  momentOverrides: MomentOverrides;
+  /** The player's corner cut work by round. */
+  cutWork: Record<number, boolean>;
+  /** The player's answered prompts. */
+  prompts: PromptInputs;
 }
 
 export interface BoutRun {
@@ -134,7 +155,12 @@ export function runBout(input: RunBoutInput): BoutRun {
   const tactics: Tactics = {
     [input.player.id]: { cutQuality: input.cutQuality, rounds: { ...input.tactics } },
   };
-  const result = simulateFight(input.player, input.opponent, tactics, rng, input.momentOverrides);
+  const result = simulateFight(input.player, input.opponent, tactics, rng, {
+    tier: input.tier,
+    plans: { [input.player.id]: { ...input.plans } },
+    cutWork: input.cutWork,
+    prompts: input.prompts,
+  });
 
   // Stamped rather than mutated in the engine: §2 keeps the summary the only
   // thing persisted, and a summary whose seed is '' cannot re-simulate the bout
