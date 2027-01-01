@@ -267,7 +267,6 @@ const careerAdditions = {
   grudge: z.object({
     fighter: FighterSchema,
     gym: GymSchema,
-    ranking: z.number().int().min(1).nullable(),
     meetings: z.number().int().min(1),
     wins: z.number().int().min(0),
     losses: z.number().int().min(0),

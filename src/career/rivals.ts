@@ -16,7 +16,6 @@ export interface HeadToHead {
 export interface Grudge extends HeadToHead {
   fighter: Fighter;
   gym: Gym;
-  ranking: number | null;
 }
 
 /** There is no fourth fight, except for a belt. */
@@ -65,12 +64,12 @@ export function tonight(outcome: 'win' | 'loss' | 'draw'): Omit<HeadToHead, 'mee
  */
 export function nextGrudge(
   standing: Grudge | null,
-  offer: Pick<Offer, 'opponent' | 'gym' | 'ranking'>,
+  offer: Pick<Offer, 'opponent' | 'gym'>,
   outcome: 'win' | 'loss' | 'draw',
   met: HeadToHead,
 ): Grudge | null {
   const his = standing?.fighter.id === offer.opponent.id;
   if (met.meetings >= MAX_MEETINGS || met.wins > met.losses) return his ? null : standing;
   if (outcome === 'win' && !his) return standing;
-  return { ...met, fighter: withMeetings(offer.opponent, tonight(outcome)), gym: offer.gym, ranking: offer.ranking };
+  return { ...met, fighter: withMeetings(offer.opponent, tonight(outcome)), gym: offer.gym };
 }

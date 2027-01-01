@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveWeek } from '../src/career/week';
 import { cutThreshold, divisionForBuild, divisionMoves, DIVISIONS, isChampion, moveDivision, outsized } from '../src/career/divisions';
+import { rungsFor } from '../src/career/ladder';
 import { CAREER_LENGTHS, lengthOf } from '../src/career/length';
 import { acceptOffer, slateFor, type Offer } from '../src/career/offers';
 import { nextRanking, winStreak } from '../src/career/progression';
@@ -167,6 +168,17 @@ describe('rivals come back (the M12 gate: a rematch happens in a seeded career)'
     expect(again[1]).toMatchObject({ kind: 'rematch', ranking, tier: 'main' });
     expect(again[1].opponent.record.wins).toBe(opponent.record.wins + 1);
     expect(slateFor({ ...base, ranking: 9, fightHistory: [lost, lost] })[1].kind).toBe('trilogy');
+  });
+
+  it('the ranking on his card is the one on the ladder, not the one he had that night', () => {
+    const met = slateFor({ ...base, ranking: 9 }).find((offer) => offer.ranking === 6)!;
+    const grudge = nextGrudge(null, met, 'loss', { meetings: 1, wins: 0, losses: 1, draws: 0 });
+    const rematch = (patch: Partial<CareerState>) => slateFor({ ...base, grudge, ...patch }).find((offer) => offer.kind === 'rematch')!;
+    // The player went past him, which pushed him down one.
+    expect(rematch({ ranking: 2 }).ranking).toBe(7);
+    expect(rungsFor({ ...base, ranking: 2 })[6].fighter.id).toBe(met.opponent.id);
+    // Somebody took his rung since.
+    expect(rematch({ ranking: 2, beaten: [met.opponent.id] }).ranking).toBeNull();
   });
 
   it('a score settled is forgotten, and a beaten stranger never becomes one', () => {

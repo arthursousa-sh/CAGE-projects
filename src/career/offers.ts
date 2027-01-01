@@ -11,7 +11,7 @@ import type { CareerState } from '../state/store';
 import { faceFromSeed, serializeFaceCode } from '../ui/portrait/faceCode';
 import { beltOf, divisionSteps, isChampion, outsized } from './divisions';
 import { generateGym, type Gym } from './gym';
-import { CHAMPION_SLOT, contenderAt, LADDER_DEPTH, rungStrength, slotAtRanking, withStrength } from './ladder';
+import { CHAMPION_SLOT, contenderAt, LADDER_DEPTH, rungsFor, rungStrength, slotAtRanking, withStrength } from './ladder';
 import { fightLimit, fightsOnRecord, lengthOf } from './length';
 import { sponsorPurseMultiplier } from './life';
 import { generateOpponent, offerQuality } from './matchmaking';
@@ -162,8 +162,9 @@ export function slateFor(career: CareerState): Offer[] {
   const beltHolder = champion ? null : contenderAt(career, division, CHAMPION_SLOT).fighter.id;
   if (grudge && !champion && grudge.fighter.id !== beltHolder
     && !offers.some((offer) => offer.opponent.id === grudge.fighter.id)) {
+    const rung = rungsFor(career).find(({ fighter }) => fighter.id === grudge.fighter.id);
     offers.push(priced(career, again(grudge, {
-      slot: REMATCH_SLOT, opponent: grudge.fighter, gym: grudge.gym, ranking: grudge.ranking,
+      slot: REMATCH_SLOT, opponent: grudge.fighter, gym: grudge.gym, ranking: rung?.ranking ?? null,
     })));
   }
   return offers;
