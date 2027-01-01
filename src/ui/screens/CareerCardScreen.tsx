@@ -67,6 +67,13 @@ export function CareerCardScreen() {
     }
   }
 
+  /** Closing the phone's share sheet is an answer; being refused one is not. */
+  function share() {
+    navigator.share({ text }).catch((refused: unknown) => {
+      if (!(refused instanceof DOMException && refused.name === 'AbortError')) void copy();
+    });
+  }
+
   return (
     <Screen
       register="file"
@@ -149,8 +156,7 @@ export function CareerCardScreen() {
         <pre class={styles.shareText}>{text}</pre>
         <div class={styles.share}>
           {typeof navigator !== 'undefined' && 'share' in navigator && (
-            // A dismissed share sheet rejects. That is an answer, not an error.
-            <Button variant="primary" block onClick={() => { navigator.share({ text }).catch(() => {}); }}>{t('card.share.native')}</Button>
+            <Button variant="primary" block onClick={share}>{t('card.share.native')}</Button>
           )}
           <Button block onClick={copy}>{t(copied ? 'card.share.copied' : 'card.share.copy')}</Button>
         </div>
