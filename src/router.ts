@@ -35,7 +35,7 @@ export function useHashRoute(): string {
 export function navigate(route: string, options?: { replace?: boolean }): void {
   const hash = `#${route}`;
   if (window.location.hash === hash) return;
-  if (options?.replace) window.location.replace(`${window.location.pathname}${window.location.search}${hash}`);
+  if (options?.replace) window.location.replace(hash);
   else window.location.hash = hash;
 }
 

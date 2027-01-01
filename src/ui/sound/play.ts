@@ -16,7 +16,8 @@ const volume = (): number => VOLUME[useCageStore.getState().settings.sound];
 
 function open(): void {
   if (rig !== null) {
-    if (rig.ctx.state === 'suspended') void rig.ctx.resume();
+    // 'suspended', or 'interrupted' on an iPhone that took a call.
+    if (rig.ctx.state !== 'running') void rig.ctx.resume();
     return;
   }
   if (volume() === 0 || typeof AudioContext === 'undefined') return;
@@ -30,11 +31,14 @@ function open(): void {
   if (wantsCrowd) stopCrowd = startCrowd(rig);
 }
 
+/** What a browser takes as leave to make noise. A finger going down is not it:
+ *  on a phone only lifting it is, or the click that follows. */
+const CONSENT = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+
 /** Called once, at boot. Sound must never be the reason the game breaks. */
 export function startSound(): void {
   const wake = () => { try { open(); } catch { /* no audio on this device */ } };
-  window.addEventListener('pointerdown', wake, { passive: true });
-  window.addEventListener('keydown', wake);
+  for (const event of CONSENT) window.addEventListener(event, wake, { passive: true });
   // A phone that locks, or a tab that goes away, stops the room too.
   document.addEventListener('visibilitychange', () => {
     if (rig === null) return;

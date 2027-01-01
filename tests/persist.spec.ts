@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clearCareer, loadCareer, saveCareer, saveCareerImmediate } from '../src/state/persist';
+import { clearCareer, deviceStorage, loadCareer, saveCareer, saveCareerImmediate } from '../src/state/persist';
 import { initialCareerState, type CareerState } from '../src/state/store';
 import { isChampion } from '../src/career/divisions';
 import { nextStep } from '../src/career/next';
@@ -181,6 +181,23 @@ describe('loadCareer reports why it returned nothing', () => {
 
 // M16 (spec §7): from here on a save migrates. A career saved by M9 knows
 // nothing about bookings, belts, staff or stories, and it has to open anyway.
+describe('a browser that refuses storage', () => {
+  it('still plays: nothing throws, and nothing is kept', () => {
+    const no = () => { throw new Error('denied'); };
+    const refusing = { ...makeMemoryStorage(), getItem: no, setItem: no, removeItem: no } as unknown as Storage;
+    for (const storage of [refusing, null]) {
+      expect(loadCareer(storage)).toEqual({ career: initialCareerState, status: 'empty' });
+      expect(() => saveCareerImmediate(fixtureCareer, storage)).not.toThrow();
+      expect(() => clearCareer(storage)).not.toThrow();
+    }
+  });
+
+  it('is recognised by asking, because reading the property is what throws', () => {
+    // There is no window here, which is as refused as it gets.
+    expect(deviceStorage()).toBeNull();
+  });
+});
+
 describe('older saves migrate instead of being discarded', () => {
   const bout = {
     index: 1, slot: 2, tier: 'main' as const, plans: { 1: 'pressure' as const },

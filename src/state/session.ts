@@ -11,12 +11,13 @@
 // save with that empty state before the load landed. main.tsx calls this ahead
 // of `render`.
 
-import { clearCareer, loadCareer, saveCareer, saveCareerImmediate, type LoadStatus } from './persist';
+import { clearCareer, deviceStorage, loadCareer, saveCareer, saveCareerImmediate, type LoadStatus } from './persist';
 import { loadSettings, saveSettings } from './settings';
 import { useCageStore } from './store';
 
 let loadStatus: LoadStatus = 'empty';
 let started = false;
+let saves = true;
 
 /**
  * Why the session started the way it did — 'empty' on a first run, 'loaded'
@@ -31,19 +32,22 @@ export function sessionLoadStatus(): LoadStatus {
   return loadStatus;
 }
 
+/** Whether this browser lets a career outlive the page. The title says which. */
+export function sessionSaves(): boolean {
+  return saves;
+}
+
 /**
  * Restore any saved career into the store, then keep the store written back.
  *
  * Idempotent: calling it twice is a no-op, so a hot reload in dev does not end
  * up with two subscriptions racing to write the same key.
  */
-export function startSession(storage?: Storage): LoadStatus {
+export function startSession(storage: Storage | null = deviceStorage()): LoadStatus {
   if (started) return loadStatus;
   started = true;
+  saves = storage !== null;
 
-  // Passing `undefined` through falls to persist.ts's own default parameter
-  // (window.localStorage), so tests can inject a storage without app code
-  // needing to know one exists.
   const result = loadCareer(storage);
   loadStatus = result.status;
   if (result.status === 'loaded') {
@@ -59,11 +63,10 @@ export function startSession(storage?: Storage): LoadStatus {
   // state on load.
   // Loop 8.8: preferences load before anything renders, so a player who chose
   // larger text never sees one frame at the default size.
-  const settingsStorage = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-  if (settingsStorage) useCageStore.getState().updateSettings(loadSettings(settingsStorage));
+  if (storage) useCageStore.getState().updateSettings(loadSettings(storage));
 
   useCageStore.subscribe((state, prev) => {
-    if (state.settings !== prev.settings && settingsStorage) saveSettings(state.settings, settingsStorage);
+    if (state.settings !== prev.settings && storage) saveSettings(state.settings, storage);
     if (state.career === prev.career) return;
     saveCareer(state.career, storage);
   });
@@ -114,4 +117,5 @@ export function wipeSave(storage?: Storage): void {
 export function resetSessionForTests(): void {
   started = false;
   loadStatus = 'empty';
+  saves = true;
 }

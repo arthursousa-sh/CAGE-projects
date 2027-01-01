@@ -114,24 +114,39 @@ export interface LoadResult {
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-function defaultStorage(): Storage {
-  return window.localStorage;
+/**
+ * The browser's storage, or null where it refuses: a sandboxed frame, a browser
+ * with cookies turned off. Reading the property is what throws there. A career
+ * is then played without a save, and the title screen says so.
+ */
+export function deviceStorage(): Storage | null {
+  try {
+    const storage = window.localStorage;
+    storage.getItem(STORAGE_KEY);
+    return storage;
+  } catch {
+    return null;
+  }
 }
 
-function writeNow(career: CareerState, storage: Storage): void {
+function writeNow(career: CareerState, storage: Storage | null): void {
   const envelope: SaveEnvelope = { version: SAVE_VERSION, career };
-  storage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify(envelope));
+  } catch {
+    // Full or blocked: it costs the save, never the session.
+  }
 }
 
 // Debounced by default so rapid store updates (e.g. slider drags in camp
 // allocation) don't hit localStorage on every tick.
-export function saveCareer(career: CareerState, storage: Storage = defaultStorage()): void {
+export function saveCareer(career: CareerState, storage: Storage | null = deviceStorage()): void {
   if (debounceTimer !== undefined) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => writeNow(career, storage), DEBOUNCE_MS);
 }
 
 // Bypasses the debounce — for explicit "save now" actions or tests.
-export function saveCareerImmediate(career: CareerState, storage: Storage = defaultStorage()): void {
+export function saveCareerImmediate(career: CareerState, storage: Storage | null = deviceStorage()): void {
   if (debounceTimer !== undefined) {
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
@@ -143,8 +158,13 @@ export function saveCareerImmediate(career: CareerState, storage: Storage = defa
 // missing key, malformed JSON, schema mismatch, or an unknown save version —
 // and, since Loop 7.1, says which of those happened. The never-throws contract
 // and the clean-restart fallback are unchanged (§16.2).
-export function loadCareer(storage: Storage = defaultStorage()): LoadResult {
-  const raw = storage.getItem(STORAGE_KEY);
+export function loadCareer(storage: Storage | null = deviceStorage()): LoadResult {
+  let raw: string | null = null;
+  try {
+    raw = storage?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    // Refused, which is the same as having nothing.
+  }
   if (raw === null) return { career: initialCareerState, status: 'empty' };
 
   let parsed: unknown;
@@ -173,10 +193,14 @@ export function loadCareer(storage: Storage = defaultStorage()): LoadResult {
     : { career: initialCareerState, status: 'discarded' };
 }
 
-export function clearCareer(storage: Storage = window.localStorage): void {
+export function clearCareer(storage: Storage | null = deviceStorage()): void {
   if (debounceTimer !== undefined) {
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
   }
-  storage.removeItem(STORAGE_KEY);
+  try {
+    storage?.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing was kept there anyway.
+  }
 }

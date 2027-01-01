@@ -9,7 +9,7 @@ import { t } from '../../i18n';
 import { rankingText, recordText } from '../../i18n/content';
 import { NEW_RUN_ROUTE, TITLE_ROUTE } from '../../routes';
 import type { LoadStatus } from '../../state/persist';
-import { sessionLoadStatus } from '../../state/session';
+import { sessionLoadStatus, sessionSaves } from '../../state/session';
 import { useCageStore, type CareerState } from '../../state/store';
 import { Icon } from '../components/Icon';
 import { LinkButton } from '../components/LinkButton';
@@ -114,7 +114,7 @@ export function TitleScreen() {
         {hasCareer && !career.retired && <LinkButton to="/card" block>{t('title.card')}</LinkButton>}
         <LinkButton to="/settings" block onClick={() => openSettingsFrom(TITLE_ROUTE)}>{t('title.settings')}</LinkButton>
       </nav>
-      <p class={styles.saving}>{t('title.saved')}</p>
+      <p class={styles.saving}>{t(sessionSaves() ? 'title.saved' : 'title.unsaved')}</p>
     </Screen>
   );
 }

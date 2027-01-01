@@ -12,6 +12,7 @@
 //   calm    reduced motion, larger text, no sound: a whole career on automatic
 //   reload  the page reloaded in camp, at a decision and after one
 //   wide    every screen at 768 and 1280
+//   unsaved a browser that refuses storage: the game says so and is played
 //
 // It serves dist/ itself. Drive the production build, never the dev server: a
 // run this long exhausts the page with unbundled requests.
@@ -80,7 +81,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH,
 // --- a player ---------------------------------------------------------------
 
 /** One browser profile. `keys` presses with Tab and Enter, never a pointer. */
-async function sit(name, { size = PHONE, keys = false, calm = false, settings = {} } = {}) {
+async function sit(name, { size = PHONE, keys = false, calm = false, refuse = false, settings = {} } = {}) {
   const context = await browser.newContext({
     viewport: size, locale: 'pt-BR', hasTouch: !keys, isMobile: !keys && size.width < 600,
     reducedMotion: calm ? 'reduce' : 'no-preference',
@@ -90,9 +91,10 @@ async function sit(name, { size = PHONE, keys = false, calm = false, settings = 
   const fail = (what) => { if (!problems.includes(what)) problems.push(what); };
   page.on('pageerror', (error) => fail(`page error: ${error.message}`));
   page.on('console', (message) => { if (message.type() === 'error') fail(`console: ${message.text().slice(0, 200)}`); });
-  await page.addInitScript((chosen) => {
-    if (!localStorage.getItem('cage:settings')) localStorage.setItem('cage:settings', JSON.stringify(chosen));
-  }, { speed: 'fast', ...settings });
+  await page.addInitScript(({ chosen, deny }) => {
+    if (deny) Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } });
+    else if (!localStorage.getItem('cage:settings')) localStorage.setItem('cage:settings', JSON.stringify(chosen));
+  }, { chosen: { speed: 'fast', ...settings }, deny: refuse });
   await page.goto(URL0);
 
   const route = () => page.evaluate(() => location.hash.slice(1) || '/');
@@ -378,6 +380,14 @@ const RUNS = {
     await again();
     if (await answers() !== asked + 1) fail(`a reload after a decision lost it: ${await answers()} answers, expected ${asked + 1}`);
     const count = await play(player, async () => (await player.route()) === '/aftermath');
+    return { player, count };
+  },
+
+  async unsaved() {
+    const player = await sit('unsaved', { refuse: true });
+    if (!(await player.page.getByText(T('title.unsaved')).isVisible())) player.fail('the title promises a save this browser cannot keep');
+    await dealtCareer(player);
+    const count = await play(player, async ({ weeks }) => weeks >= 2);
     return { player, count };
   },
 
