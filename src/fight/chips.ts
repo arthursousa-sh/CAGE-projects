@@ -51,7 +51,8 @@ export function actionChip(action: ActionDef): string {
   const bestGain = success.find((p) => p.gain);
   const gain = action.immediate
     ? t(`prompts.chip.immediate.${action.immediate}`)
-    : bestGain ? word(bestGain) : null;
+    : action.strikeOnSuccess ? t('prompts.chip.immediate.strike')
+      : bestGain ? word(bestGain) : null;
 
   const successCost = success.find((p) => !p.gain);
   const failCost = fail.find((p) => !p.gain);

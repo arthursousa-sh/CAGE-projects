@@ -7,7 +7,7 @@
 
 import type { FightSummary } from '../engine/types';
 import { formatMoney, t, tn } from '../i18n';
-import { archetypeName, recordText } from '../i18n/content';
+import { archetypeName, divisionName, recordText } from '../i18n/content';
 import type { CareerState } from '../state/store';
 
 const FINISH_METHODS = new Set(['KO', 'TKO', 'SUB']);
@@ -44,6 +44,8 @@ export interface CareerCardData {
   purse: number;
   grade: string;
   fightGlyphs: FightOutcomeGlyph[]; // chronological, one per recorded fight
+  /** M12: every belt ever held, whether or not it still is. */
+  belts: { division: string; reigns: number; defences: number }[];
 }
 
 // Pure: null when there's no active career (nothing to show or share yet).
@@ -74,6 +76,9 @@ export function computeCareerCardData(career: CareerState): CareerCardData | nul
     purse,
     grade: computeGrade(winRate, finishRate),
     fightGlyphs,
+    belts: Object.entries(career.belts)
+      .filter(([, belt]) => belt.reigns > 0)
+      .map(([division, { reigns, defences }]) => ({ division, reigns, defences })),
   };
 }
 
@@ -95,12 +100,15 @@ export function formatShareText(card: CareerCardData, playerName: string): strin
   });
   const ranking = card.ranking === null ? t('share.unranked') : `#${card.ranking}`;
   const status = t(card.retired ? 'share.retired' : 'share.active');
-  const glyphs = card.fightGlyphs.length > 0 ? card.fightGlyphs.map((g) => GLYPH[g]).join('') : '—';
+  const glyphs = card.fightGlyphs.length > 0 ? card.fightGlyphs.map((g) => GLYPH[g]).join('') : '·';
 
   return [
     t('share.title', { name: playerName, archetype: archetypeName(card.archetype) }),
     t('share.stats', { record, finishes: tn('share.finishes', card.finishes), grade: card.grade }),
     `${status} · ${ranking} · ${formatMoney(card.purse)}`,
+    ...card.belts.map((belt) => `🏆 ${t('share.belt', {
+      division: divisionName(belt.division), defences: tn('card.belt.defences', belt.defences),
+    })}`),
     glyphs,
   ].join('\n');
 }

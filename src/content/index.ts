@@ -11,6 +11,8 @@ import {
   CoachContentSchema,
   ActionCatalogSchema,
   GamePlansSchema,
+  TraitsSchema,
+  SponsorsSchema,
 } from '../state/schema';
 import { loadContent } from './load';
 import balanceRaw from './balance.json';
@@ -23,11 +25,20 @@ import namesBrazilRaw from './names/brazil.json';
 import namesJapanRaw from './names/japan.json';
 import namesIrelandRaw from './names/ireland.json';
 import namesPolandRaw from './names/poland.json';
+import namesArgentinaRaw from './names/argentina.json';
+import namesMexicoRaw from './names/mexico.json';
+import namesPortugalRaw from './names/portugal.json';
+import namesNigeriaRaw from './names/nigeria.json';
+import namesFranceRaw from './names/france.json';
 import nicknamesRaw from './names/pt-BR/nicknames.json';
 import gymsRaw from './gyms.json';
 import coachesRaw from './coaches.json';
 import actionsRaw from './actions.json';
 import plansRaw from './plans.json';
+import traitsRaw from './traits.json';
+import sponsorsRaw from './sponsors.json';
+
+export type { SponsorDef } from '../state/schema';
 
 export const balance = loadContent('balance.json', balanceRaw, BalanceSchema);
 export const attributeMeta = loadContent('attributes.json', attributesRaw, z.array(AttributeMetaSchema));
@@ -41,6 +52,11 @@ const namePoolFiles = [
   { name: 'names/japan.json', raw: namesJapanRaw },
   { name: 'names/ireland.json', raw: namesIrelandRaw },
   { name: 'names/poland.json', raw: namesPolandRaw },
+  { name: 'names/argentina.json', raw: namesArgentinaRaw },
+  { name: 'names/mexico.json', raw: namesMexicoRaw },
+  { name: 'names/portugal.json', raw: namesPortugalRaw },
+  { name: 'names/nigeria.json', raw: namesNigeriaRaw },
+  { name: 'names/france.json', raw: namesFranceRaw },
 ];
 
 export const namePools = Object.freeze(
@@ -52,3 +68,5 @@ export const gymContent = loadContent('gyms.json', gymsRaw, GymContentSchema);
 export const coachContent = loadContent('coaches.json', coachesRaw, CoachContentSchema);
 export const actions = loadContent('actions.json', actionsRaw, ActionCatalogSchema);
 export const gamePlans = loadContent('plans.json', plansRaw, GamePlansSchema);
+export const traits = loadContent('traits.json', traitsRaw, TraitsSchema);
+export const sponsors = loadContent('sponsors.json', sponsorsRaw, SponsorsSchema);

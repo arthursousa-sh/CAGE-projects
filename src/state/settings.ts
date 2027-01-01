@@ -20,10 +20,18 @@ import { z } from 'zod';
 export const MOTION_OPTIONS = ['system', 'reduce', 'full'] as const;
 export const SPEED_OPTIONS = ['slow', 'normal', 'fast'] as const;
 export const TEXT_SIZE_OPTIONS = ['normal', 'large', 'larger'] as const;
+/** M14: one control for mute and volume, because on a phone they are one decision. */
+export const SOUND_OPTIONS = ['off', 'low', 'normal', 'high'] as const;
+
+/** M10/M16: one-time explanations, remembered per device beside the gesture
+ *  tips. A tip is shown where its screen is first met. */
+export const TIP_IDS = ['hub', 'offers', 'camp', 'fightWeek', 'aftermath', 'ladder', 'team', 'style'] as const;
+export type TipId = (typeof TIP_IDS)[number];
 
 export type MotionSetting = (typeof MOTION_OPTIONS)[number];
 export type SpeedSetting = (typeof SPEED_OPTIONS)[number];
 export type TextSizeSetting = (typeof TEXT_SIZE_OPTIONS)[number];
+export type SoundSetting = (typeof SOUND_OPTIONS)[number];
 
 export interface Settings {
   /** §15.7: follow the OS, or override it either way. */
@@ -37,6 +45,7 @@ export interface Settings {
   /** Root font size. The type scale is in `rem` (tokens.css), so every
    *  `--t-*` step follows it. */
   textSize: TextSizeSetting;
+  sound: SoundSetting;
   /** Loop 9.16: gestures whose first-fight tip this device has already seen. */
   seenTips: string[];
 }
@@ -46,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   speed: 'normal',
   commentary: true,
   textSize: 'normal',
+  sound: 'normal',
   seenTips: [],
 });
 
@@ -54,6 +64,7 @@ export const SettingsSchema = z.object({
   speed: z.enum(SPEED_OPTIONS).catch(DEFAULT_SETTINGS.speed),
   commentary: z.boolean().catch(DEFAULT_SETTINGS.commentary),
   textSize: z.enum(TEXT_SIZE_OPTIONS).catch(DEFAULT_SETTINGS.textSize),
+  sound: z.enum(SOUND_OPTIONS).catch(DEFAULT_SETTINGS.sound),
   seenTips: z.array(z.string()).catch([]),
 });
 

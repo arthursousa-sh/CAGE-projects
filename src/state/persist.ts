@@ -46,8 +46,34 @@ const STORAGE_KEY = 'cage:save';
 // dropped (a bout is the only thing that cannot be rebuilt) and everything the
 // player earned — ledger, record, purse, gym — survives. Discarding the whole
 // career to fix one bout is the cost every bump above argued against.
-const SAVE_VERSION = 11;
-const LEGACY_BOUT_VERSION = 10;
+// M16 (spec §7): from here on a save MIGRATES. Everything M10-M13 added to the
+// career has a default in `CareerStateSchema`, so a version bump only needs a
+// step below for what a default cannot express.
+const SAVE_VERSION = 12;
+
+type RawCareer = Record<string, unknown>;
+
+/** One step per version, from the version named to the next one up. */
+const MIGRATIONS: Record<number, (career: RawCareer) => RawCareer> = {
+  10: (career) => ({ ...career, activeBout: null }),
+  // A v11 bout has no booking, so nobody can say what was signed for it. The
+  // division is the one he was already in, and #1 used to mean champion.
+  11: (career) => {
+    const player = career.player as { weightClass?: string } | null | undefined;
+    const division = player?.weightClass ?? 'lightweight';
+    return {
+      ...career,
+      activeBout: null,
+      homeDivision: division,
+      ...(career.ranking === 1
+        ? { belts: { [division]: { held: true, reigns: 1, defences: 0, champion: null } } }
+        : {}),
+    };
+  },
+};
+
+const OLDEST_VERSION = Math.min(...Object.keys(MIGRATIONS).map(Number));
+
 const DEBOUNCE_MS = 500;
 
 interface SaveEnvelope {
@@ -114,27 +140,20 @@ export function loadCareer(storage: Storage = defaultStorage()): LoadResult {
     return { career: initialCareerState, status: 'discarded' };
   }
 
+  if (typeof parsed !== 'object' || parsed === null || !('version' in parsed) || !('career' in parsed)) {
+    return { career: initialCareerState, status: 'discarded' };
+  }
+  const { version, career } = parsed as { version: unknown; career: unknown };
   if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !('version' in parsed) ||
-    !('career' in parsed) ||
-    ((parsed as { version: unknown }).version !== SAVE_VERSION &&
-      (parsed as { version: unknown }).version !== LEGACY_BOUT_VERSION)
+    typeof version !== 'number' || version < OLDEST_VERSION || version > SAVE_VERSION ||
+    !Number.isInteger(version) || typeof career !== 'object' || career === null
   ) {
     return { career: initialCareerState, status: 'discarded' };
   }
 
-  let rawCareer: unknown = (parsed as SaveEnvelope).career;
-  if (
-    (parsed as { version: unknown }).version === LEGACY_BOUT_VERSION &&
-    typeof rawCareer === 'object' &&
-    rawCareer !== null
-  ) {
-    rawCareer = { ...rawCareer, activeBout: null };
-  }
-
-  const result = CareerStateSchema.safeParse(rawCareer);
+  let migrated = career as RawCareer;
+  for (let at = version; at < SAVE_VERSION; at++) migrated = MIGRATIONS[at](migrated);
+  const result = CareerStateSchema.safeParse(migrated);
   return result.success
     ? { career: result.data, status: 'loaded' }
     : { career: initialCareerState, status: 'discarded' };

@@ -26,6 +26,8 @@ export interface QteInput {
   opponent: Attributes;
   self: { stamina: number; hurt: boolean; cut: number };
   firstTime: boolean;
+  /** M10/M12: help from camp (preparation) and from traits; 1 or missing is none. */
+  ease?: number;
   seed: string;
 }
 
@@ -39,7 +41,8 @@ function stateMultiplier(input: QteInput): number {
   return (stamina < m.lowStaminaBelow ? m.lowStamina : 1)
     * (hurt ? m.hurt : 1)
     * (1 - m.cutPerLevel * cut)
-    * (input.firstTime ? m.firstTime : 1);
+    * (input.firstTime ? m.firstTime : 1)
+    * (input.ease ?? 1);
 }
 
 export function qteSpec(input: QteInput): GestureSpec {

@@ -29,6 +29,7 @@
 
 import { t, tn } from '../i18n';
 import type { CareerState } from '../state/store';
+import { fightLimit, fightsOnRecord } from './length';
 
 /**
  * Why a career ended.
@@ -45,7 +46,6 @@ export type RetirementReason = 'fights' | 'wear';
 
 /** The two constants that decide it. `ProgressionBalance` extends this. */
 export interface RetirementBalance {
-  maxCareerFights: number;
   retirementHealthFloor: number;
 }
 
@@ -71,8 +71,7 @@ export function retirementReason(
   const player = career.player;
   if (player === null) return null;
   if (player.condition.health <= balance.retirementHealthFloor) return 'wear';
-  const { wins, losses, draws } = player.record;
-  if (wins + losses + draws >= balance.maxCareerFights) return 'fights';
+  if (fightsOnRecord(player) >= fightLimit(career)) return 'fights';
   return career.retired ? 'fights' : null;
 }
 

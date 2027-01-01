@@ -1,116 +1,105 @@
-// ladder.ts — Loop 8.6 (§16.3 row 13): the ~15-to-title ladder, made visible.
-//
-// §4: "Single weight class in v1. A ranking ladder from ~#15 to the title."
-// That sentence has been true of `CareerState.ranking` since Loop 3.4 — an
-// integer where 1 is the champion — and false of everything a player could see.
-// The number appeared on the hub and on the aftermath screen as a bare `#7`
-// with nothing above or below it, so "fighting up the ladder" was a phrase in
-// the offers copy rather than a place with rungs in it.
-//
-// ---------------------------------------------------------------------------
-// The bug this screen found, and why it belongs here rather than in the screen
-// ---------------------------------------------------------------------------
-//
-// `nextRanking` (career/progression.ts) moves a loss DOWN by
-// `rankingMoveOnLoss` with no floor: a #15 who loses becomes #17, and a #17 who
-// loses becomes #19. The ladder is fifteen rungs deep. Nothing has ever
-// rendered a rung, so nothing has ever had to answer "where is #17", and the
-// career carried a position off the bottom of its own ladder for as long as the
-// player kept losing.
-//
-// `LADDER_DEPTH` is that floor, and `rungsFor` is where a position is turned
-// into rows. The fix to `nextRanking` — falling off the bottom returns you to
-// unranked, which is what "you are no longer one of the fifteen" means — lives
-// in progression.ts, because it is a rule about a career and not about a
-// screen. This module is what made it visible.
-//
-// PURE, and content-free apart from `balance.unrankedEntryRanking`. The ladder
-// is derived on every render and stored nowhere: it is a function of one
-// integer, and there is nothing about it a save could hold that the ranking
-// does not already say.
+// ladder.ts — §16.3 row 11, rebuilt at M12. The ladder is a fixed cast: rung 7
+// is the same man on the ladder screen, on the slate and in the cage. Beating
+// him retires that identity from the rung and a new one takes it, so a career
+// never meets the same ranked man twice by accident. Meeting one twice on
+// purpose is a grudge (career/rivals.ts).
 
+import { archetypes, balance, namePools } from '../content';
 import type { Fighter } from '../engine';
 import type { CareerState } from '../state/store';
-import { balance } from '../content';
-import { opponentAt } from './offers';
+import { faceFromSeed, serializeFaceCode } from '../ui/portrait/faceCode';
+import { beltOf, isChampion } from './divisions';
+import { generateGym, type Gym } from './gym';
+import { lengthOf } from './length';
+import { generateOpponent } from './matchmaking';
+import { careerRng } from './seed';
 
-/**
- * How deep the ladder goes. §4's "~#15 to the title", read off the same balance
- * value the entry rung uses: an unranked fighter who wins enters at
- * `unrankedEntryRanking`, so that IS the bottom rung by construction. Deriving
- * it rather than restating it means the two cannot drift — a designer who moves
- * the entry rung moves the ladder with it.
- */
 export const LADDER_DEPTH = balance.unrankedEntryRanking;
+/** The belt holder's slot, one above #1. */
+export const CHAMPION_SLOT = 0;
 
-/** One rung, as a screen wants to read it. */
-export interface Rung {
-  /** 1 is the champion. */
-  ranking: number;
-  /** The fighter standing on it — the player, or a derived contender. */
+export interface Contender {
   fighter: Fighter;
-  /** This rung is the player's. */
+  gym: Gym;
+}
+
+type LadderView = Pick<CareerState, 'seed' | 'beaten' | 'length' | 'belts'>;
+
+/** How much better (or worse) than his archetype a man on this rung is. */
+export function rungStrength(slot: number | null, length: CareerState['length']): number {
+  const { unranked, entry, contender, champion } = balance.strength;
+  if (slot === null) return unranked;
+  const scale = lengthOf(length).strength;
+  if (slot === CHAMPION_SLOT) return Math.round(champion * scale);
+  const climb = (LADDER_DEPTH - slot) / (LADDER_DEPTH - 1);
+  return Math.round(entry + (contender * scale - entry) * climb);
+}
+
+export function withStrength(fighter: Fighter, delta: number): Fighter {
+  const attributes = { ...fighter.attributes };
+  for (const key of Object.keys(attributes) as (keyof typeof attributes)[]) {
+    // Chin moves half as far: a better ladder should not mean fewer finishes.
+    attributes[key] = Math.max(5, Math.min(97, attributes[key] + (key === 'chin' ? Math.round(delta / 2) : delta)));
+  }
+  return { ...fighter, attributes };
+}
+
+const contenderId = (division: string, slot: number, generation: number) => `lad-${division}-${slot}-${generation}`;
+
+export function contenderAt(career: LadderView, division: string, slot: number): Contender {
+  if (slot === CHAMPION_SLOT) {
+    const usurper = beltOf(career, division)?.champion;
+    if (usurper) return { fighter: usurper, gym: generateGym(careerRng(`${career.seed}:gym`, 'opponent', 0), balance, 'oppgym') };
+  }
+  let generation = 0;
+  while (career.beaten.includes(contenderId(division, slot, generation))) generation++;
+  const index = slot * 64 + generation;
+  const fighter = generateOpponent(
+    archetypes, namePools, careerRng(`${career.seed}:ladder:${division}`, 'opponent', index),
+    { weightClass: division, idPrefix: 'opp', ranking: Math.max(1, slot) },
+    (faceRng) => serializeFaceCode(faceFromSeed(faceRng)),
+  );
+  return {
+    fighter: withStrength({ ...fighter, id: contenderId(division, slot, generation) }, rungStrength(slot, career.length)),
+    gym: generateGym(careerRng(`${career.seed}:gym:${division}`, 'opponent', index), balance, 'oppgym'),
+  };
+}
+
+/** The ladder slot of the man a player at `playerRanking` sees at `ranking`.
+ *  The player's own rung pushes everyone below it down one. */
+export function slotAtRanking(ranking: number, playerRanking: number | null): number {
+  return playerRanking === null || ranking < playerRanking ? ranking : ranking - 1;
+}
+
+export interface Rung {
+  ranking: number;
+  fighter: Fighter;
   isPlayer: boolean;
 }
 
-/**
- * The fighter occupying a rung the player is not standing on.
- *
- * Derived from the career seed, exactly like a slate opponent and through the
- * same generator, so a contender at #4 has the record of a #4 (Loop 7.4's
- * `drawRecord` scales with ladder position) and the same face every time the
- * player opens the screen. The ladder is furniture in the world, not a fresh
- * roll per visit.
- *
- * It is indexed on a stream of its own — `${seed}:ladder` — rather than sharing
- * the `opponent` stream the slate draws from. Sharing it would mean the man at
- * #4 and the fourth offer of some bout were the same draw, so a slate that
- * changed size would silently repopulate the ladder. `boutIndex: 0` is a
- * constant here on purpose: a contender is not attached to a bout, and the
- * ladder must not reshuffle every time the player fights.
- */
-function contenderAt(careerSeed: string, ranking: number, weightClass: Fighter['weightClass']): Fighter {
-  return opponentAt(`${careerSeed}:ladder`, 0, ranking, weightClass, ranking);
-}
-
-/**
- * The whole ladder, champion first, with the player's rung marked.
- *
- * An unranked player gets the ladder with NO rung marked — which is the honest
- * picture, and is what makes §16.3 row 13's empty state ("you are not ranked
- * yet" + what ranks you) a statement about the player rather than an empty
- * screen. The ladder exists whether or not the player is on it; that is the
- * point of showing it to someone who is not.
- *
- * A player ranked past the bottom rung cannot happen once `nextRanking` has its
- * floor, but this is total anyway: a position outside 1..LADDER_DEPTH marks no
- * rung rather than throwing, because a screen must render whatever a save hands
- * it.
- */
 export function rungsFor(career: CareerState): Rung[] {
   const player = career.player;
   if (player === null) return [];
-
+  const own = isChampion(career) ? null : career.ranking;
   return Array.from({ length: LADDER_DEPTH }, (_, i) => {
     const ranking = i + 1;
-    const isPlayer = career.ranking === ranking;
+    const isPlayer = own === ranking;
     return {
       ranking,
       isPlayer,
-      fighter: isPlayer ? player : contenderAt(career.seed, ranking, player.weightClass),
+      fighter: isPlayer ? player : contenderAt(career, player.weightClass, slotAtRanking(ranking, own)).fighter,
     };
   });
 }
 
-/**
- * How many wins from here to the belt, at `rankingMoveOnWin` a win.
- *
- * The one number that turns a list of rungs into a goal. Null for an unranked
- * player, because the answer for them is not a count of wins — it is the one
- * win that puts them on the ladder at all, which the empty state says in words.
- */
-export function winsToTitle(ranking: number | null): number | null {
+/** Who holds the belt in the player's division: the player, or someone else. */
+export function championOf(career: CareerState): Fighter | null {
+  if (career.player === null) return null;
+  return isChampion(career) ? career.player : contenderAt(career, career.player.weightClass, CHAMPION_SLOT).fighter;
+}
+
+/** Wins over better-ranked men until #1, at this career's pace. */
+export function winsToTitle(ranking: number | null, length: CareerState['length']): number | null {
   if (ranking === null) return null;
-  if (ranking <= 1) return 0;
-  return Math.ceil((ranking - 1) / balance.rankingMoveOnWin);
+  return Math.ceil(Math.max(0, ranking - 1) / lengthOf(length).step);
 }

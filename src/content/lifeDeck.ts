@@ -15,8 +15,11 @@
 // rolls it from the same stream before any deck draw — which is what lets
 // `#/new` start a daily without fetching it.
 
-import { LifeEventContentSchema } from '../state/schema';
+import { EventChainsSchema, LifeEventContentSchema } from '../state/schema';
 import { loadContent } from './load';
+import chainsRaw from './events/chains.json';
 import lifeEventsRaw from './events/life.json';
 
 export const lifeEvents = loadContent('events/life.json', lifeEventsRaw, LifeEventContentSchema);
+/** M13: the linked stories. Same chunk as the deck: both are weekly reading. */
+export const eventChains = loadContent('events/chains.json', chainsRaw, EventChainsSchema);
