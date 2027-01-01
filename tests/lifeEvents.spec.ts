@@ -18,10 +18,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { amateurMoments } from '../src/content';
-import { lifeEvents } from '../src/content/lifeDeck';
+import { balance } from '../src/content';
+import { eventChains, lifeEvents } from '../src/content/lifeDeck';
+import { castFor, withCast } from '../src/career/cast';
 import { buildDailySetup } from '../src/career/daily';
 import { t } from '../src/i18n';
-import { drawWeekEvent, consequenceChip, optionChip } from '../src/career/weekEvent';
+import { attributeLabel } from '../src/i18n/content';
+import { drawWeekEvent, consequenceChip, optionChip, weekHasEvent } from '../src/career/weekEvent';
 import { resolveLifeEventChoice } from '../src/career/events';
 import { rollRandomOrigin } from '../src/career/origin';
 import { originRng } from '../src/career/seed';
@@ -34,107 +37,106 @@ function careerFor(seed: string): CareerState {
   return startCareer(origin, seed, 'player-1', 'Your Fighter');
 }
 
-/**
- * Play `weeks` camp weeks the way `CampScreen` does: draw the week's event,
- * take the first option, fold it in, and record the id as seen.
- *
- * The fold and the seen-list write are one step here because they are one step
- * in the screen — `choose` writes both in a single `setCareer`. A helper that
- * did them separately would be testing a sequence the app never runs.
- */
+/** Weeks go by; each one asks at most once, and the first option is always taken. */
 function playWeeks(
   seed: string,
   weeks: number,
   pool: readonly LifeEvent[] = lifeEvents,
   deckOrder?: readonly string[],
-): { seen: string[]; career: CareerState } {
+  chains = eventChains,
+): { seen: string[]; stories: string[]; asked: number[]; career: CareerState } {
   let career = careerFor(seed);
   const seen: string[] = [];
-  for (let week = 0; week < weeks; week++) {
-    const event = drawWeekEvent(career, week, pool, deckOrder);
-    career = { ...career, week: week + 1 };
-    if (!event) continue;
-    seen.push(event.id);
-    career = {
-      ...resolveLifeEventChoice(career, event.options[0]),
-      week: week + 1,
-      seenEventIds: [...career.seenEventIds, event.id],
-    };
+  const stories: string[] = [];
+  const asked: number[] = [];
+  for (let week = 1; week <= weeks; week++) {
+    career = { ...career, week };
+    const drawn = drawWeekEvent(career, pool, chains, deckOrder);
+    if (!drawn) continue;
+    asked.push(week);
+    (drawn.chain === null ? seen : stories).push(drawn.event.id);
+    career = resolveLifeEventChoice(career, drawn.event.options[0], { eventId: drawn.event.id, chain: drawn.chain });
   }
-  return { seen, career };
+  return { seen, stories, asked, career };
 }
 
-// The headline. Before this loop the answer was zero for every seed, because the
-// only caller of `drawLifeEvent` was `buildDailySetup` and the order it produced
-// was discarded by the hub.
 describe('§12 — the event pool is reachable in play', () => {
-  it('a 20-week career surfaces at least 15 distinct events', () => {
-    const { seen } = playWeeks('LIFESEED01', 20);
-    expect(new Set(seen).size).toBeGreaterThanOrEqual(15);
-  });
+  const SEEDS = ['LIFESEED01', 'AAAAAAAAAA', 'BBBBBBBBBB', 'CCCCCCCCCC', 'ZZZZZZZZZZ'];
 
-  it('none of them repeat', () => {
-    const { seen } = playWeeks('LIFESEED01', 20);
+  it.each(SEEDS)('%s: a 40-week career surfaces many events and repeats none', (seed) => {
+    const { seen, stories } = playWeeks(seed, 40);
+    expect(seen.length + stories.length).toBeGreaterThanOrEqual(12);
     expect(new Set(seen).size).toBe(seen.length);
+    expect(new Set(stories).size).toBe(stories.length);
   });
 
-  // Not one seed's luck: the claim is about the deck, so it holds across seeds.
-  it('holds across seeds, not just the one the loop was written against', () => {
-    for (const seed of ['AAAAAAAAAA', 'BBBBBBBBBB', 'CCCCCCCCCC', 'ZZZZZZZZZZ']) {
-      const { seen } = playWeeks(seed, 20);
-      expect(new Set(seen).size).toBeGreaterThanOrEqual(15);
-      expect(new Set(seen).size).toBe(seen.length);
-    }
+  it('asks in about the share of weeks the balance says, never in week 0', () => {
+    let asked = 0;
+    for (let i = 0; i < 40; i++) asked += playWeeks(`RATE${i}`, 50).asked.length;
+    expect(Math.abs(asked / 2000 - balance.events.chance)).toBeLessThan(0.05);
+    expect(weekHasEvent(careerFor('LIFESEED01'))).toBe(false);
   });
 
-  // The regression guard for the bug this loop fixed, stated as the loop states
-  // it. If a future change unhooks the draw from camp again, this is what says so.
-  it('the count is not zero, which is what it was before this loop', () => {
-    expect(playWeeks('LIFESEED01', 20).seen.length).toBeGreaterThan(0);
+  it('a week asks once: answering it, or leaving and coming back, draws nothing more', () => {
+    let career = { ...careerFor('ONCEAWEEK1'), week: 1 };
+    while (!weekHasEvent(career)) career = { ...career, week: career.week + 1 };
+    const first = drawWeekEvent(career, lifeEvents, eventChains)!;
+    expect(drawWeekEvent(career, lifeEvents, eventChains)).toEqual(first);
+    const answered = resolveLifeEventChoice(career, first.event.options[0], { eventId: first.event.id, chain: first.chain });
+    expect(weekHasEvent(answered)).toBe(false);
+    expect(drawWeekEvent(answered, lifeEvents, eventChains)).toBeNull();
   });
 });
 
-// §16.2/§11: everyone on the same date plays the same run.
-describe("§11 — a daily run's event order is buildDailySetup's, exactly", () => {
+describe('M13 — the stories run from the first chapter to the last', () => {
+  it('every chain is reachable to its end, in order, with time between chapters', () => {
+    const finished = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const { stories, career } = playWeeks(`STORY${i}`, 70);
+      for (const chain of eventChains) {
+        const told = stories.filter((id) => chain.events.some((event) => event.id === id));
+        expect(told).toEqual(chain.events.slice(0, told.length).map((event) => event.id));
+        expect(career.chains[chain.id]?.step ?? 0).toBe(told.length);
+        if (told.length === chain.events.length) finished.add(chain.id);
+      }
+    }
+    expect([...finished].sort()).toEqual(eventChains.map((chain) => chain.id).sort());
+  });
+
+  it('waits between chapters', () => {
+    const chain = eventChains[0];
+    const mid = { ...careerFor('GAPSEED001'), chains: { [chain.id]: { step: 1, week: 10 } } };
+    for (let week = 11; week < 10 + balance.events.chainGapWeeks; week++) {
+      expect(drawWeekEvent({ ...mid, week }, lifeEvents, [chain])?.chain ?? null).toBeNull();
+    }
+  });
+
+  it('calls the people by their names, the same ones all career', () => {
+    const career = careerFor('NAMESEED01');
+    const cast = castFor(career);
+    expect(castFor({ ...career, week: 30 } as CareerState)).toEqual(cast);
+    expect(cast.veteran).not.toBe(cast.rookie);
+    expect(cast.coach).toBe(career.coach!.name);
+    for (const event of [...lifeEvents, ...eventChains.flatMap((chain) => chain.events)]) {
+      const told = withCast(event, cast);
+      const words = [told.prompt, ...told.options.flatMap((option) => [option.label, option.text])].join(' ');
+      expect(words, event.id).not.toMatch(/[{}]/);
+    }
+  });
+});
+
+describe("§11 — a daily run's event order is buildDailySetup's", () => {
   const date = '2026-08-26';
+  const { eventDeckOrder } = buildDailySetup(date, amateurMoments, lifeEvents);
 
-  it('matches the precomputed order, week for week', () => {
-    const { eventDeckOrder } = buildDailySetup(date, amateurMoments, lifeEvents);
-    const { seen } = playWeeks(date, 20, lifeEvents, eventDeckOrder);
-    expect(seen).toEqual(eventDeckOrder.slice(0, 20));
-  });
-
-  // The reason `drawWeekEvent` branches on the seed rather than on a flag: a
-  // daily must not fall through to the `'event'` stream, which would be
-  // deterministic and still be a different order from every other player's.
-  it('a daily does NOT use the career event stream', () => {
-    const { eventDeckOrder } = buildDailySetup(date, amateurMoments, lifeEvents);
-    const withDeck = playWeeks(date, 12, lifeEvents, eventDeckOrder).seen;
-    const withoutDeck = playWeeks(date, 12, lifeEvents, undefined).seen;
-    expect(withDeck).not.toEqual(withoutDeck);
-  });
-
-  it('two players on the same date see the same events', () => {
-    const { eventDeckOrder } = buildDailySetup(date, amateurMoments, lifeEvents);
-    expect(playWeeks(date, 20, lifeEvents, eventDeckOrder).seen).toEqual(
-      playWeeks(date, 20, lifeEvents, eventDeckOrder).seen,
-    );
+  it('asks everybody the same things in the same weeks', () => {
+    const run = playWeeks(date, 20, lifeEvents, eventDeckOrder, []);
+    expect(run.seen).toEqual(run.asked.map((week) => eventDeckOrder[week]));
+    expect(playWeeks(date, 20, lifeEvents, eventDeckOrder)).toEqual(playWeeks(date, 20, lifeEvents, eventDeckOrder));
   });
 
   it('a different date is a different run', () => {
-    const a = buildDailySetup('2026-08-26', amateurMoments, lifeEvents).eventDeckOrder;
-    const b = buildDailySetup('2026-08-27', amateurMoments, lifeEvents).eventDeckOrder;
-    expect(a).not.toEqual(b);
-  });
-
-  // A normal run is addressable by week (§16.2's `(seed, purpose, index)`), so
-  // week 9 re-derives without replaying weeks 1-8. That is what makes a reload
-  // land on the event it left rather than on the next one.
-  it("a normal run's week is re-derivable without replaying the weeks before it", () => {
-    const career = careerFor('ADDRESSABLE');
-    const first = drawWeekEvent(career, 9, lifeEvents);
-    const again = drawWeekEvent(career, 9, lifeEvents);
-    expect(again?.id).toBe(first?.id);
+    expect(buildDailySetup('2026-08-27', amateurMoments, lifeEvents).eventDeckOrder).not.toEqual(eventDeckOrder);
   });
 });
 
@@ -180,6 +182,8 @@ describe('§8.3 — choices move the bars they claim to', () => {
         expect(chip.includes(t('life.bar.hype'))).toBe(Boolean(e.hype));
         expect(chip.includes(t('life.bar.health'))).toBe(Boolean(e.health));
         expect(chip.includes(t('life.bar.purse'))).toBe(Boolean(e.purse));
+        expect(chip.includes(t('life.bar.prep'))).toBe(Boolean(e.prep));
+        for (const key of Object.keys(e.attributes ?? {})) expect(chip).toContain(attributeLabel(key));
       }
     }
   });
@@ -202,52 +206,30 @@ describe('§8.3 — choices move the bars they claim to', () => {
   });
 
   it('money reads as money, not as a bar', () => {
-    expect(consequenceChip({ purse: 1200 })).toBe('Bolsa +US$ 1.200');
-    expect(consequenceChip({ purse: -800 })).toBe('Bolsa −US$ 800');
+    expect(consequenceChip({ purse: 1200 })).toBe('Dinheiro +US$ 1.200');
+    expect(consequenceChip({ purse: -800 })).toBe('Dinheiro −US$ 800');
   });
 });
 
 // "the deck reshuffles rather than running dry".
 describe('§12 — the deck reshuffles rather than running dry', () => {
-  // A tiny pool, so exhaustion is reachable in a test rather than after 60 weeks.
   const smallPool = lifeEvents.slice(0, 3);
 
-  it('keeps drawing after every event in the pool has been seen', () => {
-    const { seen } = playWeeks('RESHUFFLE1', 9, smallPool);
-    expect(seen.length).toBe(9);
-  });
-
-  it('draws every event once before it repeats any', () => {
-    const { seen } = playWeeks('RESHUFFLE1', 3, smallPool);
-    expect(new Set(seen).size).toBe(3);
-  });
-
-  it('never returns null while the pool has events, however long the career', () => {
-    let career = careerFor('LONGRUN001');
-    for (let week = 0; week < 40; week++) {
-      const event = drawWeekEvent(career, week, smallPool);
-      expect(event).not.toBeNull();
-      career = { ...career, seenEventIds: [...career.seenEventIds, event!.id] };
-    }
-  });
-
-  // §16.3 row 8's empty state has exactly one cause, and it is not a long career:
-  // a daily deck that has run past its end.
-  it("a daily past the end of its deck is a quiet week, not a wrap-around", () => {
-    const career = careerFor('2026-08-26');
-    expect(drawWeekEvent(career, 3, lifeEvents, ['a', 'b', 'c'])).toBeNull();
+  it('draws every event once before it repeats any, then keeps going', () => {
+    const { seen, asked } = playWeeks('RESHUFFLE1', 30, smallPool, undefined, []);
+    expect(seen.length).toBe(asked.length);
+    expect(seen.length).toBeGreaterThan(6);
+    expect(new Set(seen.slice(0, 3)).size).toBe(3);
   });
 
   it('an empty pool is a quiet week rather than a crash', () => {
-    expect(drawWeekEvent(careerFor('EMPTYPOOL1'), 0, [])).toBeNull();
+    expect(drawWeekEvent({ ...careerFor('EMPTYPOOL1'), week: 1 }, [], [])).toBeNull();
   });
 
-  // A daily whose deck names an id the pool does not carry: content changed under
-  // a saved run. A fresh draw would desync this player from everyone else on the
-  // date, so the honest answer is the quiet week.
   it('a daily deck naming an unknown id is a quiet week, not a resync', () => {
-    const career = careerFor('2026-08-26');
-    expect(drawWeekEvent(career, 0, lifeEvents, ['no-such-event'])).toBeNull();
+    let career = { ...careerFor('2026-08-26'), week: 1 };
+    while (!weekHasEvent(career)) career = { ...career, week: career.week + 1 };
+    expect(drawWeekEvent(career, lifeEvents, [], ['no-such-event'])).toBeNull();
   });
 });
 

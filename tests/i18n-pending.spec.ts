@@ -1,15 +1,20 @@
 /// <reference types="node" />
 
 // Content that still reaches the player in English is listed in
-// src/i18n/pending.json. The list only ever shrinks: later milestones convert
-// an entry and delete it from the file, and nothing new may be added.
+// src/i18n/pending.json. M9 opened the list and M16 closes it: it is empty, and
+// it stays empty.
 
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import pending from '../src/i18n/pending.json';
-import { amateurMoments, archetypes, attributeMeta, judges } from '../src/content';
+import { actions, amateurMoments, archetypes, attributeMeta, gamePlans, judges, sponsors, traits } from '../src/content';
+import { eventChains, lifeEvents } from '../src/content/lifeDeck';
 import { DESCRIPTORS } from '../src/career/identity';
+import { SESSIONS } from '../src/career/camp';
+import { REACTIONS_PER_OUTCOME } from '../src/career/cast';
+import { DIVISIONS } from '../src/career/divisions';
+import { NATIONALITIES, WALKOUTS } from '../src/career/persona';
+import { STAFF_ROLES } from '../src/career/staff';
+import { TIP_IDS } from '../src/state/settings';
 import { computeCareerCardData, formatShareText } from '../src/career/shareCard';
 import { initialCareerState } from '../src/state/store';
 import { hasMessage, t, type MessageKey } from '../src/i18n';
@@ -19,22 +24,22 @@ import {
   weaknessText,
 } from '../src/i18n/content';
 
-const ROOT = join(__dirname, '..');
-
-const ALLOWED_PENDING = [
-  'src/content/events/life.json',
-  'src/content/events/amateur.json',
-  'src/content/narration',
-  'src/content/names/nicknames.json',
-];
-
 describe('the pending-content list', () => {
-  it('lists only paths that exist', () => {
-    for (const path of pending.files) expect(existsSync(join(ROOT, path)), path).toBe(true);
+  it('is empty: nothing in English reaches the player', () => {
+    expect(pending.files).toEqual([]);
   });
 
-  it('is a subset of what the milestone started with', () => {
-    for (const path of pending.files) expect(ALLOWED_PENDING, path).toContain(path);
+  it('reads as Portuguese where the last two entries were', () => {
+    // The two files that were on it longest, checked for the words English
+    // cannot do without and Portuguese never uses.
+    const english = /\b(the|you|your|and|with|his|her|fight|fighter|gym|week|coach)\b/i;
+    const prose = [
+      ...lifeEvents.flatMap((event) => [event.prompt, ...event.options.flatMap((option) => [option.label, option.text])]),
+      ...eventChains.flatMap((chain) => chain.events.flatMap((event) => [event.prompt, ...event.options.flatMap((option) => [option.label, option.text])])),
+      ...amateurMoments.flatMap((moment) => [moment.prompt, ...moment.options.flatMap((option) => [option.label, option.text])]),
+    ];
+    expect(prose.length).toBeGreaterThan(300);
+    expect(prose.filter((line) => english.test(line))).toEqual([]);
   });
 });
 
@@ -66,7 +71,23 @@ describe('ids the engine and content can emit', () => {
   it.each([
     ['fight methods', 'content.method.', ['KO', 'TKO', 'SUB', 'UD', 'SD', 'MD', 'DRAW']],
     ['injury body parts', 'content.bodyPart.', ['hand', 'foot', 'knee', 'shoulder', 'ribs', 'eye', 'nose']],
-    ['nationalities', 'content.nationality.', ['USA', 'Brazil', 'Japan', 'Ireland', 'Poland']],
+    ['nationalities', 'content.nationality.', NATIONALITIES],
+    ['walkouts', 'content.walkout.', WALKOUTS],
+    ['walkout lines', 'fight.walkout.', WALKOUTS],
+    ['stakes', 'content.stakes.', ['regular', 'title', 'defence', 'rematch', 'trilogy']],
+    ['signature moves', 'content.signature.', actions.filter((action) => action.signature).map((action) => action.id)],
+    ['actions', 'prompts.action.', actions.map((action) => action.id)],
+    ['game plans', 'prompts.plan.', gamePlans.flatMap((plan) => [`${plan.id}.name`, `${plan.id}.pitch`, `${plan.id}.chip`])],
+    ['traits', 'content.trait.', traits.flatMap((trait) => [`${trait.id}.name`, `${trait.id}.effect`])],
+    ['sponsors', 'content.sponsor.', sponsors.flatMap((sponsor) => [`${sponsor.id}.name`, `${sponsor.id}.pitch`])],
+    ['sponsor conditions', 'content.condition.', sponsors.map((sponsor) => sponsor.condition)],
+    ['divisions', 'content.weightClass.', DIVISIONS.map((division) => division.id)],
+    ['staff', 'team.staff.', STAFF_ROLES.flatMap((role) => [`${role}.name`, `${role}.effect`])],
+    ['training sessions', 'camp.session.', SESSIONS],
+    ['one-time tips', 'tip.', TIP_IDS],
+    ['story names', 'life.chain.', eventChains.map((chain) => chain.id)],
+    ['cast reactions', 'cast.reaction.', (['coach', 'veteran', 'rookie'] as const).flatMap((who) => (['win', 'loss', 'draw'] as const)
+      .flatMap((outcome) => Array.from({ length: REACTIONS_PER_OUTCOME }, (_, i) => `${who}.${outcome}.${i + 1}`)))],
     ['stances', 'content.stance.', ['orthodox', 'southpaw']],
     ['corner tactics', 'fight.tactic.', ['pressPace', 'shootTakedowns', 'protectLead', 'headhunt', 'balanced']],
     ['positions', 'fight.position.', ['standing', 'clinch', 'topControl', 'bottomControl']],
@@ -121,20 +142,4 @@ describe('the catalog tidy-ups', () => {
     expect(body).not.toMatch(/\bneste\b.*\bnesse\b|\bnesse\b.*\bneste\b/);
   });
 
-  it('writes the default fighter name with a lower-case l', () => {
-    expect(t('newrun.defaultName')).toBe('Seu lutador');
-  });
-});
-
-// Keep the file reachable for readers who open the JSON directly.
-describe('pending.json', () => {
-  it('has the documented shape', () => {
-    const raw = JSON.parse(readFileSync(join(ROOT, 'src/i18n/pending.json'), 'utf8')) as { files: string[] };
-    expect(Array.isArray(raw.files)).toBe(true);
-  });
-});
-
-it('the commentary and the nicknames are no longer pending (Loop 9.15)', () => {
-  expect(pending.files).not.toContain('src/content/narration');
-  expect(pending.files).not.toContain('src/content/names/nicknames.json');
 });

@@ -16,12 +16,12 @@ import { describe, expect, it } from 'vitest';
 import { archetypes, balance, namePools } from '../src/content';
 import { loadNarration } from '../src/content/narration';
 import { boutSeedFor, newActiveBout, runBout } from '../src/career/bout';
-import { generateOpponent, offerQuality } from '../src/career/matchmaking';
+import { generateOpponent } from '../src/career/matchmaking';
+import { slateFor } from '../src/career/offers';
 import { applyAftermath, checkRetirement, startCareer } from '../src/career/progression';
 import { careerRng, originRng } from '../src/career/seed';
 import { rollRandomOrigin } from '../src/career/origin';
-import { sponsorPurseMultiplier } from '../src/career/life';
-import { classifyCut, initialCutProgress } from '../src/career/weightcut';
+import { cutQualityOf, initialCutProgress } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
 import { amateurMoments } from '../src/content';
 import { extractBeats } from '../src/narration/beats';
@@ -62,7 +62,7 @@ function fight(
     index,
     player,
     opponent,
-    cutQuality: classifyCut(career.weightCutProgress, balance),
+    cutQuality: cutQualityOf(career),
     tier: 'main',
     plans: {},
     cutWork: {},
@@ -87,9 +87,7 @@ function playCareer(seed: string, fights = 8) {
   for (let index = 0; index < fights; index++) {
     if (career.retired) break;
     const { result, seed: boutSeed, opponent, lines } = fight(career, index);
-    const offer = offerQuality(
-      career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
-    );
+    const offer = { ...slateFor(career)[0], opponent };
     const after = applyAftermath(
       career, career.player!, result, offer, balance, careerRng(career.seed, 'injury', index),
     );

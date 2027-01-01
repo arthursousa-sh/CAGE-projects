@@ -16,18 +16,15 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { simulateFight } from '../src/engine';
-import type { Fighter, Tactics } from '../src/engine/types';
-import { archetypes, amateurMoments, balance, namePools } from '../src/content';
+import { amateurMoments } from '../src/content';
 import { lifeEvents } from '../src/content/lifeDeck';
 import { careerRng, originRng, rollCareerSeed, type SeedPurpose } from '../src/career/seed';
-import { generateOpponent, offerQuality } from '../src/career/matchmaking';
-import { applyAftermath, startCareer } from '../src/career/progression';
+import { startCareer } from '../src/career/progression';
 import { rollRandomOrigin } from '../src/career/origin';
 import { buildDailySetup, todayDateString } from '../src/career/daily';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
-import { sponsorPurseMultiplier } from '../src/career/life';
 import type { CareerState } from '../src/state/store';
+import { playCareer as playOut } from './support/autoplay';
 
 /** The skip path, exactly as CareerScreen runs it. */
 function startFromSeed(seed: string): CareerState {
@@ -37,49 +34,15 @@ function startFromSeed(seed: string): CareerState {
   return startCareer(origin, seed, 'player-1', 'Your Fighter', { face });
 }
 
-/** One fight resolved off a career, exactly as CareerScreen's
- *  findFightAndResolve does: opponent, bout and injury on separate streams. */
-function resolveOneFight(career: CareerState) {
-  const player = career.player!;
-  const boutIndex = career.fightHistory.length;
-
-  const opponent = generateOpponent(
-    archetypes,
-    namePools,
-    careerRng(career.seed, 'opponent', boutIndex),
-    { weightClass: player.weightClass, idPrefix: 'opp' },
-    (faceRng) => serializeFaceCode(faceFromSeed(faceRng)),
-  );
-  const offer = offerQuality(career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars));
-  const tactics: Tactics = { [player.id]: { cutQuality: 'clean', rounds: {} } };
-  const result = simulateFight(player, opponent, tactics, careerRng(career.seed, 'bout', boutIndex));
-  const after = applyAftermath(
-    career,
-    player,
-    result,
-    offer,
-    balance,
-    careerRng(career.seed, 'injury', boutIndex),
-  );
-  return { opponent, offer, result, after };
-}
-
-/** Play `n` fights off one seed and record everything a player would notice. */
+/** A career through the real loop: sign, train, answer the week, fight. */
 function playCareer(seed: string, fights: number) {
-  let career = startFromSeed(seed);
-  const opponents: Fighter[] = [];
-  const offers: { purse: number; hypeReward: number }[] = [];
-  const methods: string[] = [];
-
-  for (let i = 0; i < fights; i++) {
-    const { opponent, offer, result, after } = resolveOneFight(career);
-    opponents.push(opponent);
-    offers.push(offer);
-    methods.push(`${result.method}:${result.winnerId}`);
-    career = after;
-  }
-
-  return { career, opponents, offers, methods };
+  const run = playOut(startFromSeed(seed), { fights });
+  return {
+    career: run.career,
+    opponents: run.fights.map((fight) => fight.offer.opponent),
+    offers: run.fights.map(({ offer }) => ({ purse: offer.purse, hypeReward: offer.hypeReward })),
+    methods: run.fights.map(({ result }) => `${result.method}:${result.winnerId}`),
+  };
 }
 
 describe('careerRng derives a stream from (seed, purpose, index)', () => {
@@ -95,7 +58,10 @@ describe('careerRng derives a stream from (seed, purpose, index)', () => {
     // The property that makes streams addressable rather than sequential: this
     // is what lets a reload re-derive the third opponent without replaying the
     // first two (§16.2's resume model).
-    const purposes: SeedPurpose[] = ['origin', 'gym', 'coach', 'opponent', 'bout', 'narration', 'event', 'injury'];
+    const purposes: SeedPurpose[] = [
+      'origin', 'gym', 'coach', 'opponent', 'bout', 'narration', 'event', 'injury',
+      'offer', 'sparring', 'drill', 'sponsor', 'cast', 'persona',
+    ];
     const firstDraws = purposes.map((purpose) => careerRng('SEED', purpose, 0).next());
     expect(new Set(firstDraws).size).toBe(purposes.length);
   });

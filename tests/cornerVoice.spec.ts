@@ -47,6 +47,7 @@ function situation(overrides: Partial<CornerSituation> = {}): CornerSituation {
     tired: false,
     hurt: false,
     opponentHurt: false,
+    last: false,
     ...overrides,
   };
 }
@@ -283,13 +284,13 @@ describe('the prompt replays identically (§16.2, §16.6)', () => {
   });
 
   it('a different round is a different prompt, from the same seed', () => {
-    // The stream is keyed on the round, so round 3's advice cannot be a copy of
-    // round 2's — the corner would be repeating itself verbatim.
+    // The stream is keyed on the round, so the last round's advice cannot be a copy
+    // of the one before — the corner would be repeating itself verbatim.
     const base = {
       pool, temperament: 'calm' as const, acuity: 62, fightIQ: 71, boutSeed: 'replay-seed',
     };
     const two = cornerAdvice({ ...base, situation: situation({ round: 2 }) });
-    const three = cornerAdvice({ ...base, situation: situation({ round: 3 }) });
+    const three = cornerAdvice({ ...base, situation: situation({ round: 3, last: true }) });
     expect(two.cards.map((card) => card.instruction))
       .not.toEqual(three.cards.map((card) => card.instruction));
   });

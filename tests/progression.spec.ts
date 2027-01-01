@@ -3,6 +3,9 @@ import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
 import type { Attributes, Fighter, Origin, Tactics } from '../src/engine/types';
 import { applyAftermath, checkRetirement, startCareer } from '../src/career/progression';
+import { generateGym } from '../src/career/gym';
+import { fightLimit } from '../src/career/length';
+import type { Offer } from '../src/career/offers';
 import { initialCareerState } from '../src/state/store';
 import { archetypes, balance } from '../src/content';
 
@@ -38,7 +41,10 @@ function fighterFromArchetype(id: string, archetypeId: string): Fighter {
 const player = fighterFromArchetype('player', 'striker');
 const opponent = fighterFromArchetype('opponent', 'wrestler');
 const emptyTactics: Tactics = {};
-const offer = { purse: 5000, hypeReward: 5 };
+const offer: Offer = {
+  slot: 1, kind: 'regular', opponent, gym: generateGym(mulberry32(1), balance), purse: 5000, hypeReward: 5,
+  ranking: 8, tier: 'prelim', weeksOut: 4,
+};
 
 // Find a seed each way so both branches (win/loss) of the outcome logic are
 // exercised deterministically rather than relying on statistics.
@@ -126,7 +132,8 @@ describe('applyAftermath', () => {
     const baseCareer = { ...initialCareerState, player, ranking: 10 };
     const after = applyAftermath(baseCareer, player, result, offer, balance, mulberry32(1));
     expect(after.fightHistory).toHaveLength(1);
-    expect(after.fightHistory[0]).toEqual(result.summary);
+    // M12: what was at stake is filed with the result.
+    expect(after.fightHistory[0]).toEqual({ ...result.summary, stakes: 'regular', division: player.weightClass });
   });
 });
 
@@ -136,11 +143,11 @@ describe('checkRetirement', () => {
     expect(checkRetirement(career, balance)).toBe(false);
   });
 
-  it('triggers once total fights reaches maxCareerFights', () => {
+  it('triggers once total fights reaches the length the player chose', () => {
     // Loop 7.4: read off the fighter, not off CareerState.
     const career = {
       ...initialCareerState,
-      player: { ...player, record: { wins: balance.maxCareerFights, losses: 0, draws: 0, noContests: 0 } },
+      player: { ...player, record: { wins: fightLimit(initialCareerState), losses: 0, draws: 0, noContests: 0 } },
     };
     expect(checkRetirement(career, balance)).toBe(true);
   });

@@ -68,10 +68,11 @@ function beatsByRound(beats: Beat[]): Map<number, Beat[]> {
 }
 
 describe('the budget (§16.6, re-measured in §16.6a)', () => {
-  it('mean beats per bout is 18–24', () => {
+  // M10 flattened how power pays, so a few more bouts reach the third round.
+  it('mean beats per bout is 18–25', () => {
     const mean = sample.reduce((sum, entry) => sum + entry.beats.length, 0) / SAMPLE;
     expect(mean, `mean was ${mean.toFixed(2)}`).toBeGreaterThanOrEqual(18);
-    expect(mean, `mean was ${mean.toFixed(2)}`).toBeLessThanOrEqual(24);
+    expect(mean, `mean was ${mean.toFixed(2)}`).toBeLessThanOrEqual(25);
   });
 
   it('optional beats never take a round past 7 beats', () => {

@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { clearCareer, loadCareer, saveCareer, saveCareerImmediate } from '../src/state/persist';
 import { initialCareerState, type CareerState } from '../src/state/store';
+import { isChampion } from '../src/career/divisions';
+import { nextStep } from '../src/career/next';
+import { slateFor } from '../src/career/offers';
 import type { Fighter } from '../src/engine/types';
+import { inBout, prospect } from './support/autoplay';
 
 const STORAGE_KEY = 'cage:save';
 
@@ -52,11 +56,11 @@ const fixtureFighter: Fighter = {
 };
 
 const fixtureCareer: CareerState = {
+  ...initialCareerState,
   seed: 'FIXTURESEED',
   player: fixtureFighter,
   origin: null,
   week: 4,
-  energy: 8,
   purse: 15000,
   hype: 35,
   ranking: 12,
@@ -174,46 +178,64 @@ describe('loadCareer reports why it returned nothing', () => {
   });
 });
 
-describe('Loop 9.12: the version-11 saved bout', () => {
+// M16 (spec §7): from here on a save migrates. A career saved by M9 knows
+// nothing about bookings, belts, staff or stories, and it has to open anyway.
+describe('older saves migrate instead of being discarded', () => {
   const bout = {
     index: 1, slot: 2, tier: 'main' as const, plans: { 1: 'pressure' as const },
     tactics: { 2: 'pressPace' as const }, cutWork: { 2: true },
     prompts: { 0: { action: 'x', performance: 0.25 } }, autoPrompts: [1], roundsRevealed: 1,
   };
-
-  it('a version-10 career between fights loads untouched', () => {
+  /** Exactly the keys an M9 save had. */
+  const m9 = (patch: Record<string, unknown> = {}) => {
+    const { seed, player, origin, week, energy, purse, hype, ranking, gymId, currentGym, coach, lifeBars,
+      weightCutProgress, fightHistory, activeBout, seenEventIds, retired } = { energy: 4, ...fixtureCareer };
+    return {
+      seed, player, origin, week, energy, purse, hype, ranking, gymId, currentGym, coach, lifeBars,
+      weightCutProgress, fightHistory, activeBout, seenEventIds, retired, ...patch,
+    };
+  };
+  const load = (version: number, career: unknown) => {
     const storage = makeMemoryStorage();
-    // Written by hand: the number is deliberately not imported.
-    storage.setItem(STORAGE_KEY, JSON.stringify({
-      version: 10,
-      career: { ...fixtureCareer, activeBout: null },
-    }));
-    const loaded = loadCareer(storage);
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version, career }));
+    return loadCareer(storage);
+  };
+
+  it.each([10, 11])('a version-%i career opens with everything it earned and new things at rest', (version) => {
+    const loaded = load(version, m9());
     expect(loaded.status).toBe('loaded');
-    expect(loaded.career).toEqual({ ...fixtureCareer, activeBout: null });
+    expect(loaded.career).toMatchObject({
+      purse: fixtureCareer.purse, hype: fixtureCareer.hype, ranking: fixtureCareer.ranking,
+      week: fixtureCareer.week, player: fixtureCareer.player, coach: fixtureCareer.coach,
+      length: 'standard', booking: null, belts: {}, deals: [], homeDivision: fixtureFighter.weightClass,
+    });
+    // It is a career the rest of the game can go on with.
+    expect(nextStep({ ...loaded.career, eventWeek: loaded.career.week })).toBe('offers');
+    expect(slateFor(loaded.career).length).toBeGreaterThan(0);
   });
 
-  it('a version-10 career mid-bout keeps the career and drops the bout', () => {
-    const storage = makeMemoryStorage();
-    storage.setItem(STORAGE_KEY, JSON.stringify({
-      version: 10,
-      career: {
-        ...fixtureCareer,
-        activeBout: { index: 1, slot: 2, tactics: {}, momentOverrides: {}, roundsRevealed: 0 },
-      },
-    }));
-    const loaded = loadCareer(storage);
+  it.each([10, 11])('a version-%i career mid-bout keeps the career and drops the bout nobody can rebuild', (version) => {
+    const loaded = load(version, m9({ activeBout: version === 10 ? { index: 1, slot: 2, momentOverrides: {} } : bout }));
     expect(loaded.status).toBe('loaded');
     expect(loaded.career.activeBout).toBeNull();
-    expect(loaded.career.fightHistory).toEqual(fixtureCareer.fightHistory);
+    expect(loaded.career.purse).toBe(fixtureCareer.purse);
   });
 
-  it('a version-11 bout round-trips through save and load', () => {
+  it('#1 used to mean champion, so a version-11 #1 is one', () => {
+    const { career } = load(11, m9({ ranking: 1 }));
+    expect(isChampion(career)).toBe(true);
+    expect(isChampion(load(11, m9({ ranking: 2 })).career)).toBe(false);
+  });
+
+  it('a save from a later version is left alone rather than guessed at', () => {
+    expect(load(13, fixtureCareer).status).toBe('discarded');
+  });
+
+  it('a bout in progress round-trips through save and load with its booking', () => {
     const storage = makeMemoryStorage();
-    const career = { ...fixtureCareer, activeBout: bout } as CareerState;
-    saveCareerImmediate(career, storage);
-    const loaded = loadCareer(storage);
-    expect(loaded.status).toBe('loaded');
-    expect(loaded.career.activeBout).toEqual(bout);
+    const career = inBout(prospect('PERSIST001'));
+    const answered = { ...career, activeBout: { ...career.activeBout!, ...bout, index: 0 } };
+    saveCareerImmediate(answered, storage);
+    expect(loadCareer(storage)).toEqual({ career: answered, status: 'loaded' });
   });
 });

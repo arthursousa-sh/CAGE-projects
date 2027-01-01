@@ -25,9 +25,12 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import type { Fighter, FightResult, FightTier, PromptInputs, TacticId, Tactics } from '../src/engine/types';
 import { answerPrompts, firstFourPlayed } from './support/prompts';
 import { actions, archetypes, gamePlans as plans } from '../src/content';
+import { signaturesFor, WALKOUTS } from '../src/career/persona';
+import { actionName } from '../src/i18n/content';
+import type { FightStakes } from '../src/engine';
 import { loadNarration } from '../src/content/narration';
 import { extractBeats } from '../src/narration/beats';
 import { narrateBeats, predicateHolds } from '../src/narration/select';
@@ -53,7 +56,7 @@ const TACTIC_IDS: TacticId[] = ['pressPace', 'shootTakedowns', 'protectLead', 'h
 /** A corner beat with nothing notable about it — the base cell of §16.7's grid. */
 const NEUTRAL_SITUATION: CornerSituation = {
   round: 2, leader: 'even', ahead: false, behind: false,
-  decisive: false, tired: false, hurt: false, opponentHurt: false,
+  decisive: false, tired: false, hurt: false, opponentHurt: false, last: false,
 };
 
 const NAMED: FighterView = { name: 'Marcus Vance', nickname: 'The Anvil', gym: 'Ironside MMA', record: '12-3' };
@@ -74,7 +77,7 @@ function fighterFromArchetype(id: string, archetypeId: string): Fighter {
 
 function bout(n: number): FightResult {
   const ids = archetypes.map((entry) => entry.id);
-  const a = fighterFromArchetype('a', ids[n % ids.length]);
+  const a = { ...fighterFromArchetype('a', ids[n % ids.length]), signature: signatureFor(n) };
   const b = fighterFromArchetype('b', ids[(n * 7 + 3) % ids.length]);
   const rounds: Record<number, TacticId> = {};
   for (let round = 1; round <= 5; round++) rounds[round] = TACTIC_IDS[(n + round) % TACTIC_IDS.length];
@@ -85,13 +88,27 @@ function bout(n: number): FightResult {
   // Half the sample auto-resolves every prompt; the other half answers the first four.
   // A third of the sample changes plan at the first break, so the mid-fight
   // plan beat and the corner's plan switch are both exercised.
-  const switches = n % 3 === 0 ? { a: { 1: 'pressure', 2: 'counter' } as const } : undefined;
+  // Every plan is followed by somebody, the two that take a camp included (M10).
+  const plan = plans[n % plans.length].id;
+  const switches = n % 3 === 0 ? { a: { 1: plan, 2: 'counter' as const } } : undefined;
   const simulate = (prompts: PromptInputs) =>
-    simulateFight(a, b, tactics, mulberry32(n), { prompts, plans: switches });
-  return n % 2 === 0 ? simulate({}) : answerPrompts(simulate, firstFourPlayed);
+    simulateFight(a, b, tactics, mulberry32(n), { prompts, plans: switches, tier: tierOf(n) });
+  if (n % 4 === 0) return simulate({});
+  // Half of the played ones throw the signature move whenever it is there (M11).
+  return answerPrompts(simulate, (prompt) => (n % 2 === 0 && prompt.signature
+    ? { action: a.signature, performance: prompt.index % 2 === 0 ? 1 : -1 }
+    : firstFourPlayed(prompt)));
 }
 
-const SAMPLE = 400;
+const SAMPLE = 1200;
+/** M12: what was at stake, and how he walked out, are facts the line picker reads. */
+const STAKES: readonly FightStakes[] = ['regular', 'title', 'regular', 'defence', 'regular', 'rematch', 'regular', 'trilogy'];
+function stakesFor(n: number): FightStakes { return STAKES[n % STAKES.length]; }
+function tierOf(n: number): FightTier { return ['title', 'defence'].includes(stakesFor(n)) ? 'title' : 'main'; }
+function signatureFor(n: number): string {
+  const own = signaturesFor(archetypes[n % archetypes.length].id);
+  return own[Math.floor(n / archetypes.length) % own.length].id;
+}
 
 /**
  * §16.7's corner speaks in the coach's temperament, and temperament is a
@@ -115,9 +132,10 @@ const temperamentFor = (n: number) => TEMPERAMENTS[n % TEMPERAMENTS.length];
  * supplies a distinct seed per bout; so does this.
  */
 const narrated = Array.from({ length: SAMPLE }, (_, n) => {
-  const beats = extractBeats(bout(n));
-  const facts = { temperament: temperamentFor(n) };
-  const lines = narrateBeats(beats, pool, { boutSeed: `bout-${n}`, a: NAMED, b: OTHER, facts });
+  const beats = extractBeats(bout(n), tierOf(n));
+  const facts = { temperament: temperamentFor(n), stakes: stakesFor(n), walkout: WALKOUTS[Math.floor(n / 8) % WALKOUTS.length] };
+  const a = { ...NAMED, signature: actionName(signatureFor(n)).toLowerCase() };
+  const lines = narrateBeats(beats, pool, { boutSeed: `bout-${n}`, a, b: OTHER, facts });
   return { beats, lines, facts };
 });
 
@@ -318,6 +336,27 @@ describe("the coverage matrix — plan, prompts, cuts and corner work (Loop 9.15
     }
   });
 
+  it('M12: a title, a defence, a rematch and a trilogy each open their own way', () => {
+    for (const stakes of ['title', 'defence', 'rematch', 'trilogy']) {
+      expect(authored('open').filter((line) => eq(line, 'stakes', stakes)).length, stakes).toBeGreaterThanOrEqual(3);
+    }
+    for (const stakes of ['title', 'defence']) {
+      for (const side of ['a', 'b']) {
+        expect(authored('finish').filter((line) => eq(line, 'stakes', stakes) && eq(line, 'side', side)).length, `${stakes}/${side}`).toBeGreaterThanOrEqual(2);
+        expect(authored('decision').filter((line) => eq(line, 'stakes', stakes) && eq(line, 'winner', side)).length, `${stakes}/${side}`).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it('M11: every entrance gets described, and the signature move has a name on air', () => {
+    for (const walkout of WALKOUTS) {
+      expect(authored('open').filter((line) => eq(line, 'walkout', walkout)).length, walkout).toBeGreaterThanOrEqual(2);
+    }
+    const named = pool.filter((line) => slotsIn(line.text).includes('SIG'));
+    expect(named.length).toBeGreaterThanOrEqual(4);
+    for (const line of named) expect(line.tags, line.id).toContain('needsSignature');
+  });
+
   it('has at least 6 cut lines and 4 corner lines for working a cut', () => {
     expect(authored('cut').length).toBeGreaterThanOrEqual(6);
     expect(authored('corner').filter((line) => eq(line, 'workCut', true)).length).toBeGreaterThanOrEqual(4);
@@ -375,7 +414,7 @@ describe('every line is one a real bout can actually reach', () => {
     }
   });
 
-  it('every authored line is reached at least once across 400 bouts', () => {
+  it('every authored line is reached at least once across the sample', () => {
     // A floor of 40 containing lines the selector can never pick is not a floor
     // of 40. Both fighters here are fully named, so the nickname- and gym-gated
     // lines are eligible; a line still unreached is one whose predicate never

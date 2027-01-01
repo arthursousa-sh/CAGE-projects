@@ -20,7 +20,7 @@ import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
 import type { Fighter, FightEvent, Tactics } from '../src/engine/types';
 import { archetypes, balance } from '../src/content';
-import { deriveHudState, healthTone } from '../src/ui/screens/FightScreen';
+import { deriveHudState, healthTone } from '../src/fight/hud';
 
 const BOUTS = 400;
 const noTactics: Tactics = {};

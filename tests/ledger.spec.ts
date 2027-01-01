@@ -15,12 +15,12 @@ import { archetypes, balance, namePools, amateurMoments } from '../src/content';
 import { loadNarration } from '../src/content/narration';
 import { runBout } from '../src/career/bout';
 import { deriveRival, headlineFrom, highlightsOf, ledgerOf, withLedger } from '../src/career/ledger';
-import { generateOpponent, offerQuality } from '../src/career/matchmaking';
+import { generateOpponent } from '../src/career/matchmaking';
+import { slateFor } from '../src/career/offers';
 import { applyAftermath, checkRetirement, startCareer } from '../src/career/progression';
 import { careerRng, originRng } from '../src/career/seed';
 import { rollRandomOrigin } from '../src/career/origin';
-import { sponsorPurseMultiplier } from '../src/career/life';
-import { classifyCut, initialCutProgress } from '../src/career/weightcut';
+import { cutQualityOf, initialCutProgress } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
 import { extractBeats } from '../src/narration/beats';
 import { narrateBeats } from '../src/narration/select';
@@ -47,7 +47,7 @@ function playCareer(seed: string, maxFights = 20): CareerState {
     );
     const { result, seed: boutSeed } = runBout({
       careerSeed: career.seed, index, player, opponent,
-      cutQuality: classifyCut(career.weightCutProgress, balance),
+      cutQuality: cutQualityOf(career),
       tier: 'main', plans: {}, tactics: {}, cutWork: {}, prompts: {},
     });
     const beats = extractBeats(result);
@@ -58,14 +58,14 @@ function playCareer(seed: string, maxFights = 20): CareerState {
       facts: career.coach ? { temperament: career.coach.temperament } : undefined,
     });
     const filed = withLedger(result, { opponent, headline: headlineFrom(beats, lines) });
-    const offer = offerQuality(
-      career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
-    );
+    const offer = { ...slateFor(career)[0], opponent };
     const after = applyAftermath(
       career, player, filed, offer, balance, careerRng(career.seed, 'injury', index),
     );
     career = {
       ...after,
+      // This spec is about what gets filed, not about rest: start every fight whole.
+      player: { ...after.player!, condition: { health: 100, injuries: [] } },
       retired: checkRetirement(after, balance),
       weightCutProgress: initialCutProgress,
       activeBout: null,

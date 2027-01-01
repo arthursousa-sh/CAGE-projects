@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { planById, resolveExchange } from '../src/engine/prompts';
 import { mulberry32 } from '../src/engine/rng';
+import { paceOf } from '../src/engine/tier';
 import { computePillars } from '../src/engine/round';
 import type {
   Fighter,
@@ -54,6 +55,9 @@ function heavy(seed: number, options: FightOptions = {}, tactics?: Tactics): Fig
   );
 }
 
+/** A title fight spreads its damage over five rounds (M12), and a cut is about
+ *  how hard one strike was, so the sample's damages are read back at full pace. */
+const PACE = paceOf('title');
 const SEEDS = 400;
 const sample = Array.from({ length: SEEDS }, (_, seed) => heavy(seed));
 const cutEvents = (result: FightResult) => result.events.filter((event): event is CutEvent => event.t === 'cut');
@@ -94,7 +98,7 @@ describe('cuts (Loop 9.8)', () => {
     let qualifying = 0;
     for (const result of sample) {
       cuts += cutEvents(result).length;
-      qualifying += result.events.filter((event) => event.t === 'strike' && event.damage >= balance.cutMinDamage).length;
+      qualifying += result.events.filter((event) => event.t === 'strike' && event.damage / PACE >= balance.cutMinDamage).length;
     }
     expect(cuts).toBeGreaterThan(100);
     expect(cuts / qualifying).toBeGreaterThan(balance.cutChance * 0.6);
@@ -109,7 +113,7 @@ describe('cuts (Loop 9.8)', () => {
         expect(strike.t).toBe('strike');
         if (strike.t !== 'strike') return;
         expect(strike.landed).toBe(true);
-        expect(strike.damage).toBeGreaterThanOrEqual(balance.cutMinDamage);
+        expect(strike.damage / PACE).toBeGreaterThanOrEqual(balance.cutMinDamage);
         expect(strike.by).not.toBe(event.who);
         expect(event.round).toBe(strike.round);
       });
@@ -313,8 +317,9 @@ describe('the reachability manifest (Loop 9.8)', () => {
 
 describe('weaknesses apply inside prompt exchanges', () => {
   const plan = planById('distance');
-  const pillars = computePillars(archetypes[2].attributes);
-  const side = (weakness: WeaknessId | null) => ({ pillars, stamina: 100, fighter: { weakness } });
+  const { attributes } = archetypes.find((entry) => entry.id === 'allrounder')!;
+  const pillars = computePillars(attributes);
+  const side = (weakness: WeaknessId | null) => ({ pillars, stamina: 100, fighter: { weakness, attributes } });
 
   /** Side a's successes over many seeds, with the given weaknesses on each side. */
   function successes(

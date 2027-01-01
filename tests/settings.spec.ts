@@ -158,7 +158,7 @@ describe('commentary off — "commentary off, tape on" (§16.6), chosen rather t
 describe('settings persist under their own key', () => {
   it('round-trips', () => {
     const storage = memoryStorage();
-    const s: Settings = { motion: 'reduce', speed: 'slow', commentary: false, textSize: 'large', seenTips: ['tap'] };
+    const s: Settings = { motion: 'reduce', speed: 'slow', commentary: false, textSize: 'large', sound: 'low', seenTips: ['tap'] };
     saveSettings(s, storage);
     expect(loadSettings(storage)).toEqual(s);
   });
@@ -176,7 +176,7 @@ describe('settings persist under their own key', () => {
     const storage = memoryStorage();
     storage.setItem(SETTINGS_KEY, JSON.stringify({ motion: 'sideways', speed: 'fast', commentary: false, textSize: 'larger' }));
     expect(loadSettings(storage)).toEqual({
-      motion: 'system', speed: 'fast', commentary: false, textSize: 'larger', seenTips: [],
+      motion: 'system', speed: 'fast', commentary: false, textSize: 'larger', sound: 'normal', seenTips: [],
     });
   });
 
@@ -289,9 +289,6 @@ describe('the key map lists every key the game binds', () => {
   it.each([
     ['src/ui/screens/FightScreen.tsx', "' '", 'Espaço'],
     ['src/ui/screens/FightScreen.tsx', "'ArrowRight'", '→'],
-    ['src/ui/components/BudgetSplit.tsx', "'ArrowLeft'", '←'],
-    ['src/ui/components/BudgetSplit.tsx', "'Home'", 'Home'],
-    ['src/ui/components/BudgetSplit.tsx', "'End'", 'End'],
     ['src/ui/components/KeyMap.tsx', "'?'", '?'],
   ])('%s binds %s, and the map names it (%s)', (file, literal, label) => {
     expect(read(file)).toContain(literal);
@@ -299,8 +296,9 @@ describe('the key map lists every key the game binds', () => {
   });
 
   it('settings choices are buttons with aria-pressed — keyboard-operable with nothing added', () => {
+    expect(read('src/ui/components/Segmented.tsx')).toMatch(/aria-pressed=\{option\.id === value\}/);
     const screen = read('src/ui/screens/SettingsScreen.tsx');
-    expect(screen).toMatch(/aria-pressed=\{option === value\}/);
+    expect(screen).toMatch(/<Segmented /);
     expect(screen).not.toMatch(/onKeyDown|tabIndex=\{-1\}/);
   });
 

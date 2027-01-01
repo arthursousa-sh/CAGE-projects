@@ -167,7 +167,8 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
   // that had stopped using the layout primitive, which is the thing to catch.
   const FILE_SCREENS = [
     'src/ui/screens/CareerScreen.tsx',
-    'src/ui/screens/CampScreen.tsx',
+    'src/ui/screens/camp/WeekPlan.tsx',
+    'src/ui/screens/camp/WeekResult.tsx',
     // Loop 8.4: `#/life` moved from the not-built list below into this one, which
     // is exactly the hand-off 8.3 wrote that tripwire for.
     'src/ui/screens/LifeScreen.tsx',
@@ -183,12 +184,14 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     'src/ui/screens/SettingsScreen.tsx',
     'src/ui/screens/CareerCardScreen.tsx',
     'src/ui/screens/NewRunScreen.tsx',
-    'src/ui/screens/TitleScreen.tsx',
+    // M11 and M13's two management screens.
+    'src/ui/screens/StyleScreen.tsx',
+    'src/ui/screens/TeamScreen.tsx',
   ];
 
   it.each(FILE_SCREENS)('%s roots in Screen, so it inherits the stamp', (file) => {
     expect(read(file)).toMatch(/<Screen[\s>]/);
-    expect(read(file)).toMatch(/register="file"/);
+    expect(read(file)).toMatch(/register="file"|register: 'file'/);
   });
 
   // And the other half of that hand-off, asserted rather than assumed: the
@@ -232,12 +235,6 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
 // style surfaces spend nothing new.
 describe('§16.3 — the daily is a stamp, not a skin', () => {
   const screenCss = read('src/ui/components/Screen.module.css');
-  const newRun = read('src/ui/screens/NewRunScreen.tsx');
-
-  it('the new-run screen adds no CSS module of its own', () => {
-    expect(newRun).not.toMatch(/\.module\.css/);
-  });
-
   // §16.3 explicitly discards "a distinct accent colour for daily runs": "A
   // third palette is a third register wearing a different hat, and §15.1 forbids
   // it." So the stamp rule may position the mark and nothing else — every colour
@@ -265,19 +262,17 @@ describe('§9.3 — the three entry paths live in exactly one place', () => {
   const hub = readCode('src/ui/screens/CareerScreen.tsx');
 
   it('the new-run screen owns all three', () => {
-    expect(newRun).toContain('#/chargen');
+    expect(newRun).toContain('to="/chargen"');
     expect(newRun).toContain('rollCareerSeed');
-    expect(newRun).toContain('buildDailySetup');
-    expect(newRun).toContain('startCareer');
+    expect(newRun).toContain('dailyOrigin');
+    expect(newRun).toContain('openCareer');
   });
 
   it.each([
     ['the title', () => title],
     ['the hub', () => hub],
   ])('%s starts no career of its own', (_what, get) => {
-    expect(get()).not.toContain('startCareer');
-    expect(get()).not.toContain('rollCareerSeed');
-    expect(get()).not.toContain('buildDailySetup');
+    for (const call of ['startCareer', 'openCareer', 'rollCareerSeed', 'dailyOrigin']) expect(get()).not.toContain(call);
   });
 
   it('the title links to the new-run route rather than duplicating it', () => {

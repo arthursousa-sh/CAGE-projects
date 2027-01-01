@@ -4,13 +4,14 @@ import { roundsFor, promptBudget, tierFor, type FightTier } from '../src/engine/
 import type { Fighter } from '../src/engine/types';
 import { archetypes } from '../src/content';
 import { slateFor } from '../src/career/offers';
+import { prospect } from './support/autoplay';
 
 function fighterFromArchetype(id: string, archetypeId: string): Fighter {
   const arch = archetypes.find((a) => a.id === archetypeId)!;
   return {
     id, name: id, nickname: '', weightClass: 'lightweight',
     attributes: { ...arch.attributes }, archetype: arch.id, weaknesses: [], traits: [],
-    record: { wins: 0, losses: 0, draws: 0 }, face: '', injuries: [],
+    record: { wins: 0, losses: 0, draws: 0 }, face: '', condition: { health: 100, injuries: [] },
   } as unknown as Fighter;
 }
 
@@ -59,13 +60,13 @@ describe('the engine fights the tier it is given', () => {
 });
 
 describe('offers carry their tier', () => {
-  it('every slate offer has the tier tierFor gives it', () => {
-    for (const [ranking, hype] of [[null, 0], [8, 70], [3, 10]] as const) {
-      const input = {
-        careerSeed: 'ABC23456789', boutIndex: 0, weightClass: 'lightweight' as const,
-        playerRanking: ranking, hype, sponsorMultiplier: 1,
-      };
-      for (const o of slateFor(input)) expect(o.tier).toBe(tierFor(o.ranking, hype));
+  it('a regular offer has the tier tierFor gives it; a belt is always the title tier', () => {
+    for (const [ranking, hype] of [[null, 0], [8, 70], [3, 10], [1, 10]] as const) {
+      const offers = slateFor({ ...prospect('ABC23456789'), ranking, hype });
+      expect(offers.length).toBeGreaterThan(0);
+      for (const offer of offers) {
+        expect(offer.tier).toBe(offer.kind === 'title' ? 'title' : tierFor(offer.ranking, hype));
+      }
     }
   });
 });

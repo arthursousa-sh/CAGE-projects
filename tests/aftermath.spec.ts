@@ -30,7 +30,8 @@ import { describe, expect, it } from 'vitest';
 import { applyAftermath } from '../src/career/progression';
 import { buildAftermath } from '../src/career/bout';
 import { ledgerOf, withLedger } from '../src/career/ledger';
-import { gymMoveOffer, acceptGymMove, GYM_MOVE_TRAINING_PARTNERS } from '../src/career/gym';
+import { generateGym, gymMoveOffer, acceptGymMove, GYM_MOVE_TRAINING_PARTNERS } from '../src/career/gym';
+import type { Offer } from '../src/career/offers';
 import { careerRng } from '../src/career/seed';
 import { archetypes, balance } from '../src/content';
 import { simulateFight } from '../src/engine/fight';
@@ -61,7 +62,10 @@ function fighterFromArchetype(id: string, archetypeId: string): Fighter {
 const player = fighterFromArchetype('player', 'striker');
 const opponent = fighterFromArchetype('opponent', 'wrestler');
 const emptyTactics: Tactics = {};
-const offer = { purse: 4000, hypeReward: 6 };
+const offer: Offer = {
+  slot: 1, kind: 'regular', opponent, gym: generateGym(mulberry32(1), balance), purse: 4000, hypeReward: 6,
+  ranking: 6, tier: 'prelim', weeksOut: 4,
+};
 
 function baseCareer(patch: Partial<CareerState> = {}): CareerState {
   return {
@@ -282,7 +286,8 @@ describe('the screen reads the report and not the career', () => {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
   it('takes every reported number from `lastAftermath`', () => {
-    for (const field of ['hype', 'ranking', 'fightHistory', 'week']) {
+    // `career.fightHistory` is read, once: it is what the portrait's wear is drawn from.
+    for (const field of ['hype', 'ranking', 'week']) {
       expect(code).not.toContain(`career.${field}`);
     }
   });
@@ -351,6 +356,6 @@ describe('a taken gym move stays taken (review fix)', () => {
     );
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     expect(code).not.toMatch(/useState[^\n]*gymTaken|setGymTaken/);
-    expect(code).toContain('career.gymId === offer.gym.id');
+    expect(code).toContain('career.gymId === gymOffer.gym.id');
   });
 });

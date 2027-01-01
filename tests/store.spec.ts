@@ -12,7 +12,7 @@ describe('useCageStore', () => {
     const { career } = useCageStore.getState();
     expect(career.week).toBe(3);
     expect(career.purse).toBe(5000);
-    expect(career.energy).toBe(initialCareerState.energy);
+    expect(career.hype).toBe(initialCareerState.hype);
   });
 
   it('resetCareer restores the initial state', () => {

@@ -21,6 +21,8 @@ import type { Fighter, FightResult, Tactics } from '../src/engine/types';
 import { archetypes, balance } from '../src/content';
 import { generateOpponent, type NamePool } from '../src/career/matchmaking';
 import { applyAftermath, startCareer } from '../src/career/progression';
+import { generateGym } from '../src/career/gym';
+import type { Offer } from '../src/career/offers';
 import { initialCareerState } from '../src/state/store';
 import { FighterSchema, CareerStateSchema } from '../src/state/schema';
 
@@ -110,7 +112,10 @@ describe('applyAftermath writes the record on the fighter', () => {
 
   const opponent: Fighter = { ...opponentsAt(10, 1)[0], id: 'opp-1' };
   const noTactics: Tactics = {};
-  const offer = { purse: 5000, hypeReward: 5 };
+  const offer: Offer = {
+    slot: 1, kind: 'regular', opponent, gym: generateGym(mulberry32(1), balance), purse: 5000, hypeReward: 5,
+    ranking: 8, tier: 'prelim', weeksOut: 4,
+  };
 
   /** The first seed whose bout ends the way we need to test. */
   function resultWhere(predicate: (r: FightResult) => boolean): FightResult {

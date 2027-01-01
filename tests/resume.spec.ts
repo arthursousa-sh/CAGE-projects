@@ -1,13 +1,13 @@
 // Loop 9.12 — resuming a saved bout never loses or repeats a decision.
 
 import { describe, expect, it } from 'vitest';
-import { archetypes, balance, namePools, amateurMoments } from '../src/content';
+import { archetypes, namePools, amateurMoments } from '../src/content';
 import { runBout, type ActiveBout } from '../src/career/bout';
 import { generateOpponent } from '../src/career/matchmaking';
 import { startCareer } from '../src/career/progression';
 import { careerRng, originRng } from '../src/career/seed';
 import { rollRandomOrigin } from '../src/career/origin';
-import { classifyCut } from '../src/career/weightcut';
+import { cutQualityOf } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
 import { resumeBeat } from '../src/fight/resume';
 import { extractBeats } from '../src/narration/beats';
@@ -24,7 +24,7 @@ function boutOf(seed: string) {
   );
   const { result } = runBout({
     careerSeed: seed, index: 0, player: career.player!, opponent,
-    cutQuality: classifyCut(career.weightCutProgress, balance),
+    cutQuality: cutQualityOf(career),
     tier: 'title', plans: {}, tactics: {}, cutWork: {}, prompts: {},
   });
   return { events: result.events, beats: extractBeats(result) };

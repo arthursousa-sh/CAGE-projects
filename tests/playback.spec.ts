@@ -24,8 +24,8 @@ import { extractBeats, type Beat } from '../src/narration/beats';
 import { narrateBeats } from '../src/narration/select';
 import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
 import { answerPrompts, firstFourPlayed } from './support/prompts';
-import { beatIntervalFor, deriveHudState, BEAT_INTERVAL_CAP_MS, BEAT_INTERVAL_FLOOR_MS } from '../src/ui/screens/FightScreen';
-import { MS_PER_CHARACTER } from '../src/ui/components/CommentaryFeed';
+import { beatIntervalFor, deriveHudState, BEAT_INTERVAL_CAP_MS, BEAT_INTERVAL_FLOOR_MS } from '../src/fight/hud';
+import { MS_PER_CHARACTER } from '../src/fight/hud';
 
 const pool = await loadNarration();
 const TACTIC_IDS: TacticId[] = ['pressPace', 'shootTakedowns', 'protectLead', 'headhunt', 'balanced'];

@@ -4,11 +4,11 @@ import { lifeEvents } from '../src/content/lifeDeck';
 import { runBout } from '../src/career/bout';
 import { buildDailySetup } from '../src/career/daily';
 import { withLedger } from '../src/career/ledger';
-import { sponsorPurseMultiplier } from '../src/career/life';
-import { generateOpponent, offerQuality } from '../src/career/matchmaking';
+import { generateOpponent } from '../src/career/matchmaking';
+import { slateFor } from '../src/career/offers';
 import { applyAftermath, checkRetirement, startCareer } from '../src/career/progression';
 import { careerRng } from '../src/career/seed';
-import { classifyCut, initialCutProgress } from '../src/career/weightcut';
+import { cutQualityOf, initialCutProgress } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
 import { computeCareerCardData, formatShareText } from '../src/career/shareCard';
 import type { Fighter } from '../src/engine/types';
@@ -208,7 +208,7 @@ describe('formatShareText', () => {
   it('renders a placeholder row rather than an empty line when no fights have happened yet', () => {
     const card = computeCareerCardData({ ...initialCareerState, player })!;
     const text = formatShareText(card, 'Your Fighter');
-    expect(text.split('\n').at(-1)).toBe('—');
+    expect(text.split('\n').at(-1)).toBe('·');
   });
 });
 
@@ -230,13 +230,11 @@ describe('the daily run card is reproducible', () => {
         );
         const { result } = runBout({
           careerSeed: career.seed, index, player, opponent,
-          cutQuality: classifyCut(career.weightCutProgress, balance),
+          cutQuality: cutQualityOf(career),
           tier: 'main', plans: {}, tactics: {}, cutWork: {}, prompts: {},
         });
         const filed = withLedger(result, { opponent, headline: 'Filed.' });
-        const offer = offerQuality(
-          career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
-        );
+        const offer = { ...slateFor(career)[0], opponent };
         const after = applyAftermath(
           career, player, filed, offer, balance, careerRng(career.seed, 'injury', index),
         );

@@ -226,7 +226,14 @@ describe('§16.3 — every screen has a way out', () => {
    *  Loop 8.2 onwards extend this list as §16.3's remaining rows are built. */
   const SCREENS: Array<{ file: string; why: string }> = [
     { file: 'ui/screens/NewRunScreen.tsx', why: '§16.3 row 2 — ← title' },
-    { file: 'ui/screens/CampScreen.tsx', why: '§16.3 row 7 — ← hub' },
+    { file: 'ui/screens/camp/WeekPlan.tsx', why: '§16.3 row 7 — ← hub' },
+    { file: 'ui/screens/camp/WeekResult.tsx', why: 'M10 — ← hub, and on to the next step' },
+    { file: 'ui/screens/camp/FightWeek.tsx', why: 'M10 — ← hub, or through the door' },
+    { file: 'ui/screens/OffersScreen.tsx', why: '§16.3 row 9 — ← hub' },
+    { file: 'ui/screens/ScoutScreen.tsx', why: '§16.3 row 10 — ← the slate' },
+    { file: 'ui/screens/LadderScreen.tsx', why: '§16.3 row 13 — ← hub' },
+    { file: 'ui/screens/StyleScreen.tsx', why: 'M11 — ← hub' },
+    { file: 'ui/screens/TeamScreen.tsx', why: 'M13 — ← hub' },
     { file: 'ui/screens/LifeScreen.tsx', why: '§16.3 row 8 — ← hub' },
     { file: 'ui/screens/CareerCardScreen.tsx', why: '§16.3 row 14 — ← hub; → title' },
     { file: 'ui/screens/RevealScreen.tsx', why: '§16.3 row 5 — ← re-roll the montage' },
@@ -238,8 +245,9 @@ describe('§16.3 — every screen has a way out', () => {
     { file: 'ui/screens/KitScreen.tsx', why: 'not in §16.3, but a route is a route' },
   ];
 
-  /** `back={...}`, an `href` to another route, or an explicit back handler. */
-  const HAS_EXIT = /\bback=|href=\{?[`'"]#|onRedoMontage|onBeginCareer/;
+  /** `back={...}` or a `back:` in the shared shell, an `href` to another route,
+   *  or M16's one button that always knows what comes next. */
+  const HAS_EXIT = /\bback=|\bback:|href=\{?[`'"]#|<NextStep/;
 
   it.each(SCREENS)('$file has a back path ($why)', ({ file }) => {
     const source = readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf-8');
@@ -429,12 +437,12 @@ describe('a screen that fails to load is still a screen', () => {
     expect(component).not.toMatch(/setAttempt|\[route, attempt\]/);
   });
 
-  it('routes three PLAYER paths through it, which is why the above matters', () => {
+  it('routes five PLAYER paths through it, which is why the above matters', () => {
     // If this list ever shrinks back to developer surfaces the requirement
     // relaxes — and if it grows, the failure state has to keep up.
     const map = app.slice(app.indexOf('DEFERRED_SCREENS'), app.indexOf('function DeferredScreen'));
-    for (const route of ['/card', '/scout', '/ladder']) {
-      expect(map).toContain(`'${route}':`);
+    for (const key of ["'/card'", '[SCOUT_ROUTE]', '[LADDER_ROUTE]', '[STYLE_ROUTE]', '[TEAM_ROUTE]']) {
+      expect(map).toContain(`${key}:`);
     }
   });
 });

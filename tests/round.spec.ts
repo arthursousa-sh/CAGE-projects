@@ -9,10 +9,13 @@ import {
   staminaDrainPerTick,
   staminaFactor,
   strikeDamage,
+  takedownSkill,
+  groundSkill,
   tickStamina,
 } from '../src/engine/round';
 import { mulberry32 } from '../src/engine/rng';
 import { balance } from '../src/content';
+import type { Attributes } from '../src/engine/types';
 
 describe('staminaDrainPerTick', () => {
   it('drains less per tick for higher cardio at a fixed base', () => {
@@ -110,10 +113,35 @@ describe('resolveStrike / resolvePositionChange monotonicity', () => {
 });
 
 describe('strikeDamage', () => {
-  it('scales linearly with power', () => {
-    expect(strikeDamage(100, balance.baseStrikeDamage)).toBe(balance.baseStrikeDamage);
-    expect(strikeDamage(50, balance.baseStrikeDamage)).toBeCloseTo(balance.baseStrikeDamage / 2);
-    expect(strikeDamage(0, balance.baseStrikeDamage)).toBe(0);
+  const { powerPivot, chinPivot, baseStrikeDamage } = balance;
+
+  it('is the plain product at the archetypes’ own power and chin', () => {
+    expect(strikeDamage(powerPivot, chinPivot, balance)).toBeCloseTo((baseStrikeDamage * powerPivot) / 100);
+    expect(strikeDamage(0, chinPivot, balance)).toBe(0);
+  });
+
+  it('M10: more power always hurts more, and each point is worth less than the last', () => {
+    const at = (power: number) => strikeDamage(power, chinPivot, balance);
+    for (let power = 10; power < 100; power += 10) expect(at(power + 10)).toBeGreaterThan(at(power));
+    expect(at(100) - at(80)).toBeLessThan(at(60) - at(40));
+  });
+
+  it('M10: a better chin takes less from the same strike', () => {
+    expect(strikeDamage(60, 90, balance)).toBeLessThan(strikeDamage(60, chinPivot, balance));
+    expect(strikeDamage(60, 40, balance)).toBeGreaterThan(strikeDamage(60, chinPivot, balance));
+  });
+});
+
+describe('the two halves of grappling (M10)', () => {
+  const at = (wrestling: number, groundControl: number): Attributes => ({
+    power: 50, technique: 50, speed: 50, chin: 50, cardio: 50, fightIQ: 50, wrestling, groundControl,
+  });
+
+  it('shots lean on wrestling, the ground leans on control, and a balanced fighter sees no difference', () => {
+    expect(takedownSkill(at(90, 40))).toBeGreaterThan(groundSkill(at(90, 40)));
+    expect(groundSkill(at(40, 90))).toBeGreaterThan(takedownSkill(at(40, 90)));
+    expect(takedownSkill(at(60, 60))).toBeCloseTo(groundSkill(at(60, 60)));
+    expect((takedownSkill(at(90, 40)) + groundSkill(at(90, 40))) / 2).toBeCloseTo(computePillars(at(90, 40)).grappling);
   });
 });
 
@@ -158,7 +186,7 @@ describe('determinism (DESIGN.md Appendix B — keep this test permanently)', ()
         const landed = resolveStrike(70, staminaA, 55, staminaB, balance.k, rng);
         results.push(landed);
         if (landed) {
-          const dmg = strikeDamage(75, balance.baseStrikeDamage);
+          const dmg = strikeDamage(75, 60, balance);
           healthB -= dmg;
           results.push(dmg);
           const finished = rollFinish(75, effectiveChin(60, healthB, 100, staminaB, 1), balance.kFinish, rng);

@@ -40,9 +40,15 @@ const OPPONENT_ATTRS: Attributes = {
 const ARCHETYPES: Fighter['archetype'][] = ['striker', 'wrestler', 'allrounder'];
 
 describe('planOptions', () => {
-  it('lists all four plans in plans.json order', () => {
-    const opts = planOptions(fighter('striker', BASE), fighter('wrestler', OPPONENT_ATTRS), mulberry32(1));
-    expect(opts.map((o) => o.plan.id)).toEqual(['groundEarly', 'distance', 'pressure', 'counter']);
+  it('lists all four open plans, what the corner would pick first and the rest in plans.json order', () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const ids = planOptions(fighter('striker', BASE), fighter('wrestler', OPPONENT_ATTRS), mulberry32(seed));
+      expect(ids.map((o) => o.plan.id).sort()).toEqual(['counter', 'distance', 'groundEarly', 'pressure']);
+      const firstPlain = ids.findIndex((o) => !o.recommended);
+      expect(ids.slice(firstPlain).every((o) => !o.recommended)).toBe(true);
+      const rest = ids.slice(firstPlain).map((o) => o.plan.id);
+      expect(rest).toEqual(['groundEarly', 'distance', 'pressure', 'counter'].filter((id) => rest.includes(id as never)));
+    }
   });
 
   it('always recommends the own default with a null reason, and never more than two', () => {

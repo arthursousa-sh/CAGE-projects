@@ -2,13 +2,13 @@
 // prompt, and what "Pular para o fim" records.
 
 import { describe, expect, it } from 'vitest';
-import { archetypes, balance, namePools, amateurMoments } from '../src/content';
+import { archetypes, namePools, amateurMoments } from '../src/content';
 import { newActiveBout, runBout, type ActiveBout } from '../src/career/bout';
 import { generateOpponent } from '../src/career/matchmaking';
 import { startCareer } from '../src/career/progression';
 import { careerRng, originRng } from '../src/career/seed';
 import { rollRandomOrigin } from '../src/career/origin';
-import { classifyCut } from '../src/career/weightcut';
+import { cutQualityOf } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
 import {
   cutLevelAt, pendingCorner, pendingPlan, pendingPrompt, skipToEnd, watchedRounds,
@@ -29,7 +29,7 @@ function boutOf(seed: string) {
   );
   const { result } = runBout({
     careerSeed: seed, index: 0, player: career.player!, opponent,
-    cutQuality: classifyCut(career.weightCutProgress, balance),
+    cutQuality: cutQualityOf(career),
     tier: 'title', plans: {}, tactics: {}, cutWork: {}, prompts: {},
   });
   return { events: result.events, beats: extractBeats(result) };
@@ -38,9 +38,10 @@ function boutOf(seed: string) {
 function findBout() {
   for (let i = 0; i < 40; i++) {
     const found = boutOf(`PENDING${i}`);
-    if (found.events.filter((e) => e.t === 'prompt').length >= 3) return found;
+    // Three prompts to answer, and a second round for the horn tests to cross.
+    if (found.events.filter((e) => e.t === 'prompt').length >= 3 && found.events.some((e) => e.t === 'roundEnd' && e.round === 2)) return found;
   }
-  throw new Error('no seed with three prompts');
+  throw new Error('no seed with three prompts and two rounds');
 }
 
 const { events, beats } = findBout();

@@ -103,6 +103,12 @@ describe('text contrast meets AA (≥4.5:1) at body size', () => {
     ['bone-soft', 'canvas-lit', 6.06],
     ['red-corner-text', 'canvas-lit', 5.72],
     ['blue-corner-text', 'canvas-lit', 7.02],
+    // M12: outcome fills carry their own ink, the same on paper and in the arena.
+    ['on-outcome', 'won', 6.34],
+    ['on-outcome', 'lost', 7.51],
+    ['on-outcome', 'ink-soft', 7.87],
+    ['belt-ink', 'belt', 10.09],
+    ['belt-text', 'belt-ground', 14.2],
   ];
 
   it.each(pairs)('--%s on --%s is %f:1 and passes AA', (fg, bg, expected) => {
