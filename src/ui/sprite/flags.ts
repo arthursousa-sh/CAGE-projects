@@ -8,10 +8,15 @@
 
 /** Symbol ids present in the sprite defs block. */
 export const FLAG_SYMBOLS = [
+  'flag-argentina',
   'flag-brazil',
+  'flag-france',
   'flag-ireland',
   'flag-japan',
+  'flag-mexico',
+  'flag-nigeria',
   'flag-poland',
+  'flag-portugal',
   'flag-usa',
   'flag-neutral',
 ] as const;
@@ -19,10 +24,15 @@ export const FLAG_SYMBOLS = [
 export type FlagSymbolId = (typeof FLAG_SYMBOLS)[number];
 
 const BY_NATIONALITY: Record<string, FlagSymbolId> = {
+  Argentina: 'flag-argentina',
   Brazil: 'flag-brazil',
+  France: 'flag-france',
   Ireland: 'flag-ireland',
   Japan: 'flag-japan',
+  Mexico: 'flag-mexico',
+  Nigeria: 'flag-nigeria',
   Poland: 'flag-poland',
+  Portugal: 'flag-portugal',
   USA: 'flag-usa',
 };
 

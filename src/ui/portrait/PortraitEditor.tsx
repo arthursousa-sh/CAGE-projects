@@ -1,140 +1,90 @@
-// PortraitEditor.tsx — Loop 6.5: "who's in the mirror," step 0 of the amateur
-// wrapper (DESIGN.md §9.1/§15.4). Per-slot cyclers over the feature dictionary,
-// a randomize control, and a confirm — no statline, exactly like every other
-// wrapper step. The authored FaceCode is the only thing this component hands
-// back; it never touches Origin, career state, or the RNG stream that seeds
-// the skip path (that stays independent, per §9.3).
-//
-// The screen is a licence application with the photograph affixed to it: the
-// portrait is the largest thing on the page, and the nine slots are the form
-// beside it. Two things changed from the first build, both because the form was
-// unreadable rather than because it was plain:
-//
-//   * a field's value is its NAME ("Buzz", "Hooded", "Boxed beard"), not a row
-//     of ●●○○○ pips. Nine identical dot strings tell a player neither what they
-//     have nor what they are cycling towards, and they read as a progress meter
-//     for something — which is the one thing they are not.
-//   * the two tone slots show the colour itself instead of a name. See
-//     features.ts FEATURE_LABELS for why they are not named in words.
+// PortraitEditor.tsx — M15: the mirror. The picture stays in view while the
+// slots change under it, grouped so a phone shows four controls at a time
+// instead of a fourteen-row form.
 
 import { useState } from 'preact/hooks';
 import { t, type MessageKey } from '../../i18n';
-import type { RNG } from '../../engine';
-import { faceFromSeed, serializeFaceCode, SLOT_COUNTS, SLOT_ORDER, type FaceCode } from './faceCode';
-import { FEATURE_LABELS, HAIR_COLORS, SKIN_TONES } from './features';
-import { Portrait } from './Portrait';
+import type { Gear } from '../../engine/types';
 import { Button } from '../components/Button';
-import { Sheet } from '../components/Sheet';
+import { Segmented } from '../components/Segmented';
+import { parseFaceCode, serializeFaceCode, SLOT_COUNTS, type FaceCode } from './faceCode';
+import { FEATURE_LABELS } from './labels';
+import { GLOVES, HAIR_COLORS, SHORTS, SKIN_TONES } from './palette';
+import { Portrait } from './Portrait';
 import styles from './PortraitEditor.module.css';
 
-const SLOT_LABELS: Record<keyof FaceCode, MessageKey> = {
-  skin: 'chargen.slot.skin',
-  build: 'chargen.slot.build',
-  head: 'chargen.slot.head',
-  hair: 'chargen.slot.hair',
-  hairColor: 'chargen.slot.hairColor',
-  brow: 'chargen.slot.brow',
-  eyes: 'chargen.slot.eyes',
-  nose: 'chargen.slot.nose',
-  mouth: 'chargen.slot.mouth',
-  facialHair: 'chargen.slot.facialHair',
-  marks: 'chargen.slot.marks',
-  gear: 'chargen.slot.gear',
+type Slot = keyof FaceCode | 'shorts' | 'gloves';
+
+const GROUPS = {
+  body: ['skin', 'build', 'shorts', 'gloves'],
+  face: ['head', 'brow', 'eyes', 'nose', 'mouth'],
+  hair: ['hair', 'hairColor', 'facialHair'],
+  marks: ['marks', 'gear'],
+} as const satisfies Record<string, readonly Slot[]>;
+type Group = keyof typeof GROUPS;
+const GROUP_IDS = Object.keys(GROUPS) as Group[];
+
+const SWATCHES: Partial<Record<Slot, readonly string[]>> = {
+  skin: SKIN_TONES, hairColor: HAIR_COLORS, shorts: SHORTS, gloves: GLOVES,
 };
 
-/** The two slots that select a colour rather than a shape, and the ramp each one
- *  cycles through. Both are still named in FEATURE_LABELS — this table only
- *  decides that the field SHOWS the colour instead of the name. */
-const SWATCHES: Partial<Record<keyof FaceCode, readonly string[]>> = {
-  skin: SKIN_TONES,
-  hairColor: HAIR_COLORS,
-};
-
-function cycle(value: number, count: number, delta: number): number {
-  return (value + delta + count) % count;
-}
+const isGear = (slot: Slot): slot is keyof Gear => slot === 'shorts' || slot === 'gloves';
+const countOf = (slot: Slot) => (slot === 'shorts' ? SHORTS.length : slot === 'gloves' ? GLOVES.length : SLOT_COUNTS[slot]);
+const nameOf = (slot: Slot, value: number) =>
+  t((isGear(slot) ? `content.${slot}.${value}` : FEATURE_LABELS[slot][value]) as MessageKey);
 
 interface PortraitEditorProps {
-  /** Seeds the initial face and the randomize control — same RNG the caller
-   *  already owns, so a given playthrough starts from a stable-but-real face
-   *  rather than the all-zero default. */
-  rng: RNG;
-  onConfirm: (face: string) => void;
+  face: string;
+  gear: Gear;
+  stance: 'orthodox' | 'southpaw';
+  onChange: (next: { face?: string; gear?: Gear }) => void;
+  onRandomize: () => void;
 }
 
-export function PortraitEditor({ rng, onConfirm }: PortraitEditorProps) {
-  const [code, setCode] = useState<FaceCode>(() => faceFromSeed(rng));
+export function PortraitEditor({ face, gear, stance, onChange, onRandomize }: PortraitEditorProps) {
+  const [group, setGroup] = useState<Group>('body');
+  const code = parseFaceCode(face);
+  const valueOf = (slot: Slot) => (isGear(slot) ? gear[slot] : code[slot]);
 
-  function setSlot(slot: keyof FaceCode, delta: number) {
-    setCode((prev) => ({ ...prev, [slot]: cycle(prev[slot], SLOT_COUNTS[slot], delta) }));
-  }
-
-  function randomize() {
-    setCode(faceFromSeed(rng));
-  }
-
-  function confirm() {
-    onConfirm(serializeFaceCode(code));
+  function step(slot: Slot, delta: number) {
+    const count = countOf(slot);
+    const next = (valueOf(slot) + delta + count) % count;
+    if (isGear(slot)) onChange({ gear: { ...gear, [slot]: next } });
+    else onChange({ face: serializeFaceCode({ ...code, [slot]: next }) });
   }
 
   return (
-    <Sheet title={t('chargen.editor.title')}>
-      <p class={styles.hint}>{t('chargen.editor.hint')}</p>
-
-      <div class={styles.layout}>
-        <div class={styles.photo}>
-          {/* No `size` prop: .photo sets --portrait-size to a clamp so the
-              photograph scales with the viewport and stays square. */}
-          <Portrait face={code} />
-          <span class={styles.photoCaption}>{t('chargen.editor.caption')}</span>
-          <Button type="button" block onClick={randomize}>
-            {t('chargen.editor.randomize')}
-          </Button>
-        </div>
-
-        <div class={styles.fields}>
-          {SLOT_ORDER.map((slot) => {
-            const label = t(SLOT_LABELS[slot]);
-            const swatches = SWATCHES[slot];
-            const name = t(FEATURE_LABELS[slot][code[slot]] as MessageKey);
-
-            return (
-              <div key={slot} class={styles.field}>
-                <span class={styles.fieldLabel} id={`face-${slot}`}>
-                  {label}
+    <div class={styles.root}>
+      <div class={styles.photo}>
+        <Portrait face={code} crop={group === 'body' ? 'body' : 'bust'} size={group === 'body' ? '148px' : '200px'} gear={gear} stance={stance} />
+        <Button onClick={onRandomize}>{t('chargen.editor.randomize')}</Button>
+      </div>
+      <Segmented
+        label={t('chargen.editor.groups')}
+        options={GROUP_IDS.map((id) => ({ id, label: t(`chargen.group.${id}`) }))}
+        value={group}
+        onPick={setGroup}
+      />
+      <div class={styles.fields}>
+        {GROUPS[group].map((slot) => {
+          const label = t(`chargen.slot.${slot}` as MessageKey);
+          const value = valueOf(slot);
+          const swatches = SWATCHES[slot];
+          return (
+            <div key={slot} class={styles.field} role="group" aria-label={label}>
+              <Button aria-label={t('chargen.editor.prev', { label })} onClick={() => step(slot, -1)}>{'←'}</Button>
+              <span class={styles.value}>
+                <span class={styles.label}>{label}</span>
+                <span class={styles.name} aria-live="polite">
+                  {swatches && <span class={styles.swatch} style={`background:${swatches[value]}`} aria-hidden="true" />}
+                  {nameOf(slot, value)}
                 </span>
-                <div class={styles.cycler} role="group" aria-labelledby={`face-${slot}`}>
-                  <Button type="button" aria-label={t('chargen.editor.prev', { label })} onClick={() => setSlot(slot, -1)}>
-                    {'←'}
-                  </Button>
-                  {/* Polite rather than assertive: cycling a slot is a small, expected
-                      change, and nine fields firing assertive updates would talk over
-                      the player working through them. */}
-                  <span class={styles.fieldValue} aria-live="polite">
-                    {swatches ? (
-                      <>
-                        <span class={styles.swatch} style={`background:${swatches[code[slot]]}`} aria-hidden="true" />
-                        <span class={styles.srOnly}>{name}</span>
-                      </>
-                    ) : (
-                      name
-                    )}
-                  </span>
-                  <Button type="button" aria-label={t('chargen.editor.next', { label })} onClick={() => setSlot(slot, 1)}>
-                    {'→'}
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              </span>
+              <Button aria-label={t('chargen.editor.next', { label })} onClick={() => step(slot, 1)}>{'→'}</Button>
+            </div>
+          );
+        })}
       </div>
-
-      <div class={styles.actions}>
-        <Button type="button" variant="primary" block onClick={confirm}>
-          {t('chargen.editor.confirm')}
-        </Button>
-      </div>
-    </Sheet>
+    </div>
   );
 }

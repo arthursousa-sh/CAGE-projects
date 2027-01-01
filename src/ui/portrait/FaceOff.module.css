@@ -1,0 +1,66 @@
+.root {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  background: var(--canvas);
+  container-type: inline-size;
+}
+
+.side {
+  position: relative;
+  min-width: 0;
+  --portrait-size: 100%;
+  /* The portrait sizes itself from a length, and half the row is one. */
+  --half: calc(50cqw - 1px);
+}
+
+.side > div {
+  width: 100%;
+  height: var(--half);
+}
+
+.name {
+  display: block;
+  padding: var(--sp-2);
+  font-family: var(--font-display);
+  font-size: var(--t-3);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+  color: var(--bone);
+  overflow-wrap: anywhere;
+}
+
+.side:nth-child(1) .name {
+  border-top: 3px solid var(--red-corner);
+}
+
+.side:nth-child(2) .name {
+  border-top: 3px solid var(--blue-corner);
+  text-align: right;
+}
+
+.versus {
+  position: absolute;
+  top: calc(50cqw - 1px);
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -24px 0 0 -22px;
+  border: 2px solid var(--canvas);
+  background: var(--bone);
+  color: var(--canvas);
+  font-family: var(--font-display);
+  font-size: var(--t-3);
+  font-weight: 700;
+  line-height: 1;
+  transform: rotate(45deg);
+}
+
+.versus span {
+  transform: rotate(-45deg);
+}

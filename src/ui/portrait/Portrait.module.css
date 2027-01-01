@@ -1,17 +1,14 @@
-/* Portrait — §15.4's rendering contract: ~9 <use> elements against the shared
- * symbol defs, zero raster bytes. The frame is square (--radius-surface) because
- * §15.2 makes surfaces square across both registers; a portrait is a filed
- * photograph in The File and a broadcast headshot plate in The Broadcast, and
- * both of those are square-cornered in their real-world references. */
-
+/* Portrait — M15. The frame is square-cornered because §15.2 makes surfaces
+ * square in both registers: a filed photograph in The File, a broadcast plate in
+ * The Broadcast. Everything inside it is drawn by draw.ts. */
 .root {
-  display: block;
+  position: relative;
   width: var(--portrait-size, 64px);
-  height: var(--portrait-size, 64px);
+  height: calc(var(--portrait-size, 64px) * var(--portrait-ratio, 1));
   flex: none;
   border: 1px solid var(--hairline);
   border-radius: var(--radius-surface);
-  background: var(--trough);
+  background: var(--portrait-ground, var(--photo));
   overflow: hidden;
 }
 
@@ -19,55 +16,26 @@
   display: block;
   width: 100%;
   height: 100%;
-  /* Ink for the linework slots (brow/eyes/nose/mouth) and for wear, which draws
-   * in currentColor on top of them. This is the face's OWN line colour, keyed to
-   * its skin tone (features.ts SKIN_LINES), not the register's --text: a single
-   * ink measures 1.2:1 against the darkest tone, which loses every feature and
-   * closes the silhouette into a blob. --text is the fallback for a portrait
-   * rendered without a tone set. */
-  color: var(--skin-line, var(--text));
-}
-
-/* The silhouette layers (ears/neck/shoulders, then the skull) carry no fill or
- * stroke attribute of their own. Both properties are inherited in SVG, so setting
- * them here reaches the paths inside the <use> shadow tree — which is what lets a
- * single element be skin on the inside and ink on the outside. Splitting that into
- * a fill shape plus an outline shape is what let the old portraits show a square
- * jaw poking out from under a rounded one. */
-.silhouette {
-  fill: var(--skin, var(--text-soft));
-  stroke: var(--skin-line, var(--text));
-  stroke-width: 1.1;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.hair {
-  color: var(--portrait-hair, var(--text));
-}
-
-/* Loop 7.7 (§16.4): the southpaw carriage. A horizontal flip about the head
- * space's centre line, which squares the fighter the other way without a second
- * set of paths. Read from Fighter.stance by the caller — never from a FaceCode
- * slot, which could contradict the stance the same screen is printing. */
+/* §16.4: the southpaw carriage is a real flip about the head's centre line, read
+ * from Fighter.stance and never from the face code. */
 .southpaw {
   transform: scaleX(-1);
 }
 
-/* Loop 7.7: corner gear reads as an object rather than as part of the fighter,
- * so it takes the ink colour at full opacity instead of the skin-keyed line. */
-.gear {
-  color: var(--skin-line, var(--text));
-  opacity: 0.9;
+/* A corner's own light behind the man: black hair on a black arena has no edge. */
+.red {
+  --portrait-ground: linear-gradient(var(--red-lit), var(--red-dark));
 }
 
-/* Loop 7.7: marks are ink ON skin — stroked so a two-character path reads as a
- * scar rather than a hairline, and slightly transparent so they sit in the face
- * instead of on top of it. Kept distinct from the `wr-*` wear treatment: wear is
- * damage and draws above this. */
-.mark {
-  fill: none;
-  stroke: var(--skin-line, var(--text));
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  opacity: 0.75;
+.blue {
+  --portrait-ground: linear-gradient(var(--blue-lit), var(--blue-dark));
+}
+
+.bust,
+.body {
+  border-color: transparent;
 }
