@@ -3,7 +3,7 @@
 // An id the catalog does not know falls back to the id itself, so a new piece of
 // content shows something recognisable until it is translated.
 
-import type { FightMethod, FightTier } from '../engine/types';
+import type { FightMethod, FightStakes, FightTier } from '../engine/types';
 import { formatNumber, t, tOr, type MessageKey } from './index';
 
 export const archetypeName = (id: string): string => tOr(`content.archetype.${id}.name`, id);
@@ -35,3 +35,26 @@ export const TIER_KEYS: Record<FightTier, MessageKey> = {
   main: 'tier.main',
   title: 'tier.title',
 };
+
+/** What a fight is called on the night: its stakes, or its place on the card. */
+export const billingName = (offer: { kind: FightStakes; tier: FightTier }): string =>
+  t(offer.kind === 'regular' ? TIER_KEYS[offer.tier] : `content.stakes.${offer.kind}`);
+
+export const specialtyName = (id: string): string => tOr(`content.specialty.${id}`, id);
+export const backgroundName = (id: string): string => tOr(`content.background.${id}`, id);
+export const temperamentName = (id: string): string => tOr(`content.temperament.${id}`, id);
+export const walkoutName = (id: string): string => tOr(`content.walkout.${id}`, id);
+export const planName = (id: string): string => tOr(`prompts.plan.${id}.name`, id);
+export const sponsorName = (id: string): string => tOr(`content.sponsor.${id}.name`, id);
+export const traitName = (id: string): string => tOr(`content.trait.${id}.name`, id);
+
+/** A trait's effect in words, with its number read from the same place the
+ *  engine reads it, so the card cannot promise what the fight does not do. */
+export function traitEffect(trait: { id: string; effects: Partial<Record<string, number>> }): string {
+  const { power, chin, drain } = trait.effects;
+  const n = power !== undefined ? power - 1 : chin !== undefined ? 1 - 1 / chin : drain !== undefined ? 1 - drain : 0;
+  return t(`content.trait.${trait.id}.effect` as MessageKey, { n: formatNumber(Math.round(n * 100)) });
+}
+
+/** The division inside a sentence: "campeão peso-leve". */
+export const divisionName = (id: string): string => weightClassName(id).toLowerCase();

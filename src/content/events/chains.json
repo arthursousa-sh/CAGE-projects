@@ -1,0 +1,407 @@
+[
+ {
+  "id": "veterano",
+  "events": [
+   {
+    "id": "veterano-1",
+    "template": "chain-veterano",
+    "prompt": "{veterano} tem trinta e oito anos, dezenove lutas e o joelho de outra pessoa. Hoje perguntou se você acha que ele ainda aguenta mais uma.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Dizer a verdade: não",
+      "text": "Ele riu, mas o riso chegou atrasado. Ficou até mais tarde te ensinando a prender na grade.",
+      "effects": {
+       "attributes": {
+        "wrestling": 1.0
+       },
+       "lifeBars": {
+        "trainingPartners": -3
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Dizer que aguenta, e treinar com ele",
+      "text": "Ele treinou como se fosse 2012. Você precisou acompanhar.",
+      "effects": {
+       "health": -3,
+       "lifeBars": {
+        "trainingPartners": 7
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "veterano-2",
+    "template": "chain-veterano",
+    "prompt": "{veterano} assinou a luta. Ele quer você no córner dele, na semana em que você devia descansar.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Ir para o córner",
+      "text": "Do lado de fora, a luta é outra. Você viu coisas que não vê quando é com você.",
+      "effects": {
+       "attributes": {
+        "fightIQ": 1.2
+       },
+       "health": -3,
+       "lifeBars": {
+        "trainingPartners": 5
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Mandar energia positiva e descansar",
+      "text": "Ele mandou uma foto do vestiário. A cadeira do lado estava vazia.",
+      "effects": {
+       "health": 4,
+       "lifeBars": {
+        "trainingPartners": -6
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "veterano-3",
+    "template": "chain-veterano",
+    "prompt": "{veterano} se aposentou. Chegou com uma caixa: as bandagens, o protetor e o caderno de treinos dele. É tudo seu.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Aceitar a caixa",
+      "text": "Na primeira página do caderno estava escrito o seu nome, com a data do dia em que você chegou.",
+      "effects": {
+       "attributes": {
+        "chin": 1.5,
+        "fightIQ": 1.0
+       },
+       "lifeBars": {
+        "trainingPartners": 5
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Pedir para ele continuar, como treinador",
+      "text": "Ele fingiu pensar. No dia seguinte chegou antes de todo mundo, de apito.",
+      "effects": {
+       "attributes": {
+        "wrestling": 1.0
+       },
+       "lifeBars": {
+        "trainingPartners": 15
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "promessa",
+  "events": [
+   {
+    "id": "promessa-1",
+    "template": "chain-promessa",
+    "prompt": "{promessa} tem dezenove anos, não cala a boca e é o mais rápido da academia. Hoje avisou que vai ser campeão antes de você.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Apostar um mês de limpeza do tatame",
+      "text": "A academia nunca esteve tão motivada. Nem tão limpa.",
+      "effects": {
+       "attributes": {
+        "speed": 0.8
+       },
+       "lifeBars": {
+        "trainingPartners": 6
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Dar uma lição no próximo treino",
+      "text": "Ele aprendeu a lição. Você aprendeu que ele aguenta.",
+      "effects": {
+       "hype": 2,
+       "attributes": {
+        "power": 0.6
+       },
+       "lifeBars": {
+        "trainingPartners": -3
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "promessa-2",
+    "template": "chain-promessa",
+    "prompt": "{promessa} recebeu proposta de uma equipe grande. Ele quer saber o que você faria.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Dizer para ele ir",
+      "text": "Ele foi. Liga toda terça, e conta tudo o que estão treinando por lá.",
+      "effects": {
+       "prep": 10,
+       "attributes": {
+        "technique": 0.8
+       },
+       "lifeBars": {
+        "trainingPartners": -6
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Dizer para ele ficar",
+      "text": "Ele ficou e disse que foi por sua causa. Agora a responsabilidade treina ao seu lado.",
+      "effects": {
+       "lifeBars": {
+        "trainingPartners": 9,
+        "partner": -2
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "promessa-3",
+    "template": "chain-promessa",
+    "prompt": "{promessa} perdeu a primeira. Nocaute, primeiro round. Está sentado no vestiário com as luvas ainda na mão.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Sentar ao lado, sem falar nada",
+      "text": "Meia hora depois, ele perguntou a que horas era o treino.",
+      "effects": {
+       "attributes": {
+        "fightIQ": 0.8
+       },
+       "lifeBars": {
+        "trainingPartners": 10
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Mostrar o vídeo da sua primeira derrota",
+      "text": "Ele riu no segundo knockdown. Você também, pela primeira vez.",
+      "effects": {
+       "attributes": {
+        "chin": 0.8
+       },
+       "hype": 2,
+       "lifeBars": {
+        "trainingPartners": 7
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "treinador",
+  "events": [
+   {
+    "id": "treinador-1",
+    "template": "chain-treinador",
+    "prompt": "{treinador} chegou atrasado. Nunca tinha chegado. Disse que foi o trânsito, num domingo.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Perguntar o que houve",
+      "text": "A academia está devendo três meses. Ele ia contar \"depois da luta\".",
+      "effects": {
+       "attributes": {
+        "fightIQ": 0.4
+       },
+       "lifeBars": {
+        "trainingPartners": 5,
+        "partner": -1
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Respeitar o silêncio",
+      "text": "Ele agradeceu com a cabeça e dobrou o treino de manopla.",
+      "effects": {
+       "attributes": {
+        "technique": 0.8
+       },
+       "health": -2
+      }
+     }
+    ]
+   },
+   {
+    "id": "treinador-2",
+    "template": "chain-treinador",
+    "prompt": "O dono do galpão quer vender. Tem gente interessada em fazer um estacionamento.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Pôr dinheiro seu para segurar o aluguel",
+      "text": "{treinador} não queria aceitar. Assinou o recibo duas vezes, de vergonha.",
+      "effects": {
+       "purse": -3000,
+       "lifeBars": {
+        "trainingPartners": 14
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Usar o seu nome para juntar a cidade",
+      "text": "Fizeram um mutirão, um bingo e uma passeata. O galpão ficou.",
+      "effects": {
+       "hype": 6,
+       "health": -4,
+       "lifeBars": {
+        "trainingPartners": 8
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "treinador-3",
+    "template": "chain-treinador",
+    "prompt": "O galpão foi salvo. {treinador} pendurou uma placa na porta. Tem o seu nome nela, com uma letra errada.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Deixar a letra errada",
+      "text": "Virou o nome oficial. Está na camisa de todo mundo.",
+      "effects": {
+       "hype": 4,
+       "lifeBars": {
+        "trainingPartners": 10,
+        "partner": 3
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Ajudar a pintar de novo",
+      "text": "Vocês pintaram juntos, sem conversar, até escurecer.",
+      "effects": {
+       "attributes": {
+        "fightIQ": 1.2
+       },
+       "lifeBars": {
+        "trainingPartners": 7
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "casa",
+  "events": [
+   {
+    "id": "casa-1",
+    "template": "chain-casa",
+    "prompt": "Em casa, acharam um caderninho seu antigo, com uma lista: \"coisas para fazer quando eu parar\". Está com a data de ontem.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Ler a lista em voz alta",
+      "text": "Aprender a pescar, dormir até tarde, abrir uma padaria. Riram na parte da padaria.",
+      "effects": {
+       "hype": -2,
+       "lifeBars": {
+        "partner": 9
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Guardar o caderno de volta",
+      "text": "Ninguém falou mais nisso. Mas ninguém esqueceu.",
+      "effects": {
+       "prep": 5,
+       "lifeBars": {
+        "partner": -4
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "casa-2",
+    "template": "chain-casa",
+    "prompt": "Chegou uma carta de verdade, de papel: um curso de panificação com a sua vaga confirmada. Você não se inscreveu.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Ir nas aulas de sábado",
+      "text": "Sovar massa às seis da manhã acalma mais que qualquer psicólogo.",
+      "effects": {
+       "health": 3,
+       "lifeBars": {
+        "partner": 10,
+        "trainingPartners": -5
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Dizer que ainda não é hora",
+      "text": "\"Eu sei\", responderam. \"Só queria que a vaga existisse.\"",
+      "effects": {
+       "attributes": {
+        "power": 0.6
+       },
+       "lifeBars": {
+        "partner": 2
+       }
+      }
+     }
+    ]
+   },
+   {
+    "id": "casa-3",
+    "template": "chain-casa",
+    "prompt": "O ponto da esquina vagou. É pequeno, tem um forno velho e uma janela para a rua. O contrato está na mesa da cozinha.",
+    "options": [
+     {
+      "id": "a",
+      "label": "Assinar",
+      "text": "A placa vai dizer \"em breve\". Pela primeira vez, essas palavras não dão medo.",
+      "effects": {
+       "purse": -6000,
+       "health": 4,
+       "lifeBars": {
+        "partner": 20
+       }
+      }
+     },
+     {
+      "id": "b",
+      "label": "Ainda não: primeiro a luta",
+      "text": "Dobraram o contrato e guardaram dentro do caderninho, na página certa.",
+      "effects": {
+       "prep": 10,
+       "attributes": {
+        "chin": 0.8
+       },
+       "lifeBars": {
+        "partner": -5
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+]

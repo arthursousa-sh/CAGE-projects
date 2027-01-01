@@ -4,7 +4,7 @@
   "app.loading.line": "Carregando…",
   "app.error.body": "Esta tela é baixada na primeira vez que você a abre, e o download falhou. Sua carreira está segura: ela fica salva neste aparelho.",
   "app.error.retry": "Tentar de novo",
-  "app.back.career": "Arquivo da carreira",
+  "app.back.career": "Base",
   "app.daily": "DIÁRIO · {date}",
   "app.ledger.empty": "Nenhuma luta no registro ainda.",
   "app.ledger.win": "V",

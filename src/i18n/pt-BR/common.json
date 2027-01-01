@@ -3,7 +3,14 @@
   "common.fights.zero": "nenhuma luta",
   "common.fights.one": "{count} luta",
   "common.fights.other": "{count} lutas",
-  "common.backToFile": "Voltar ao arquivo da carreira",
+  "common.backToFile": "Voltar à base",
   "common.none": "Nenhuma",
-  "common.unranked": "Sem ranking"
+  "common.unranked": "Sem ranking",
+  "common.selected": "selecionado",
+  "common.gotIt": "Entendi",
+  "common.weeks.one": "{count} semana",
+  "common.weeks.other": "{count} semanas",
+  "common.nobody": "Ninguém",
+  "common.close": "Fechar",
+  "common.back": "Voltar"
 }

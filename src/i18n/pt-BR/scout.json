@@ -1,13 +1,16 @@
 {
-  "scout.eyebrow": "Relatório de scout",
-  "scout.offer.title": "A proposta",
-  "scout.accept": "Aceitar esta luta",
-  "scout.backToSlate": "Voltar ao card",
-  "scout.read.title": "Quão boa é esta leitura?",
-  "scout.fightIQ": "Seu QI de luta",
-  "scout.clear": "Você enxerga a luta com clareza. O que está escrito aqui é o que existe.",
-  "scout.unsure": "Um lutador mais afiado leria mais nele do que você, e com mais certeza.",
+  "scout.eyebrow": "Relatório do adversário",
   "scout.gym": "Academia",
-  "scout.readsAs": "Leitura",
-  "scout.nothing": "Nada se destaca"
+  "scout.style": "Estilo",
+  "scout.stance": "Base",
+  "scout.division": "Categoria",
+  "scout.readsAs": "O que o vídeo mostra",
+  "scout.nothing": "Nada que se destaque",
+  "scout.offer.title": "A proposta",
+  "scout.accept": "Assinar esta luta",
+  "scout.backToSlate": "Voltar às propostas",
+  "scout.clear": "Você lê bem uma luta: o que está escrito aqui é o que existe.",
+  "scout.unsure": "Um lutador com mais QI de luta veria mais coisas aqui.",
+  "scout.maybeWrong": "Com o seu QI de luta, uma destas leituras pode estar errada.",
+  "scout.counter": "Contra isto: {plan}"
 }

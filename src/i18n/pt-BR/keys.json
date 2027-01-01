@@ -10,7 +10,6 @@
   "keys.action.play": "Noite de luta: tocar ou pausar",
   "keys.action.step": "Noite de luta: um lance adiante",
   "keys.action.skip": "Pular a entrada",
-  "keys.action.camp": "Camp: mover energia entre os pilares",
   "keys.action.open": "Abrir este mapa de teclas",
   "keys.action.close": "Fechá-lo"
 }

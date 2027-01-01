@@ -23,9 +23,13 @@ import settings from './pt-BR/settings.json';
 import title from './pt-BR/title.json';
 import gestures from './pt-BR/gestures.json';
 import prompts from './pt-BR/prompts.json';
+import style from './pt-BR/style.json';
+import team from './pt-BR/team.json';
+import tips from './pt-BR/tips.json';
+import cast from './pt-BR/cast.json';
 
 // Add each new catalog file to this list; nothing else needs to change.
-const CATALOGS = [common, title, newrun, hub, settings, keys, chargen, reveal, app, camp, life, offers, scout, ladder, aftermath, card, fight, content, share, gestures, prompts];
+const CATALOGS = [common, title, newrun, hub, settings, keys, chargen, reveal, app, camp, life, offers, scout, ladder, aftermath, card, fight, content, share, gestures, prompts, style, team, tips, cast];
 
 type Catalog = Record<string, string>;
 type Vars = Record<string, string | number>;
@@ -51,7 +55,11 @@ export type MessageKey =
   | keyof typeof content
   | keyof typeof share
   | keyof typeof gestures
-  | keyof typeof prompts;
+  | keyof typeof prompts
+  | keyof typeof cast
+  | keyof typeof tips
+  | keyof typeof team
+  | keyof typeof style;
 
 export function mergeCatalogs(parts: Catalog[]): Catalog {
   const merged: Catalog = {};

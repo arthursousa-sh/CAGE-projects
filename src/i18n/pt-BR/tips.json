@@ -1,0 +1,10 @@
+{
+  "tip.hub": "Esta é a sua base. O botão lá embaixo sempre mostra o próximo passo.",
+  "tip.offers": "Toda proposta tem data. Luta em cima da hora paga mais, e sobra menos treino.",
+  "tip.camp": "A semana tem cinco espaços. Toque nas cartas para preencher e num espaço para esvaziar.",
+  "tip.fightWeek": "Quem treinou o peso entra inteiro. Quem não treinou entra com menos força e menos fôlego.",
+  "tip.aftermath": "Vencer alguém acima de você no ranking leva você para o lugar dele.",
+  "tip.ladder": "Chegue ao 1º lugar e o campeão é obrigado a aceitar a luta.",
+  "tip.team": "Dinheiro parado não ganha luta. Cada contratação muda um número do treino ou da noite.",
+  "tip.style": "Um atributo em {n} libera um traço. Você usa até {max} por vez."
+}

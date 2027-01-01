@@ -5,12 +5,10 @@
   "prompts.sheet.prompt": "Decisão na luta",
   "prompts.sheet.gesture": "Execução",
   "prompts.sheet.corner": "Intervalo no córner",
-
   "prompts.tips.tap": "Toque quando o traço cruzar a faixa.",
   "prompts.tips.swipe": "Espere a seta acender e deslize.",
   "prompts.tips.hold": "Segure e solte dentro da faixa.",
   "prompts.tips.mash": "Toque sem parar até encher a barra.",
-
   "prompts.plan.eyebrow": "Antes do gongo",
   "prompts.plan.title": "Plano de jogo",
   "prompts.plan.reason": "O scout viu: {descriptor}",
@@ -28,11 +26,9 @@
   "prompts.plan.counter.name": "Contragolpe",
   "prompts.plan.counter.pitch": "Deixa ele vir e pune cada erro.",
   "prompts.plan.counter.chip": "+ defesa · − iniciativa",
-
   "prompts.prompt.eyebrow": "Round {round} · decisão",
   "prompts.prompt.autoHint": "Segue o plano: {action}",
   "prompts.gesture.eyebrow": "Round {round} · execute",
-
   "prompts.situation.feetOffence": "Espaço para atacar",
   "prompts.situation.feetDefence": "Ele vem para cima",
   "prompts.situation.takedownTheirs": "Ele entra na sua perna",
@@ -43,7 +39,6 @@
   "prompts.situation.subYours": "Você encaixa a finalização",
   "prompts.situation.hurtYou": "Você está abalado",
   "prompts.situation.hurtThem": "Ele está abalado",
-
   "prompts.action.pressure": "Pressionar",
   "prompts.action.counter": "Contra-atacar",
   "prompts.action.shoot": "Entrar na queda",
@@ -69,7 +64,6 @@
   "prompts.action.fireBack": "Devolver",
   "prompts.action.swarm": "Ir para cima",
   "prompts.action.patient": "Com calma",
-
   "prompts.chip.ifFail": "{chip} se falhar",
   "prompts.chip.immediate.takedown": "queda",
   "prompts.chip.immediate.defendTakedown": "defende a queda",
@@ -93,7 +87,6 @@
   "prompts.chip.takedownChance.cost": "− quedas",
   "prompts.chip.drain.gain": "+ fôlego",
   "prompts.chip.drain.cost": "− fôlego",
-
   "prompts.corner.eyebrow": "Intervalo · round {round}",
   "prompts.corner.eyebrowCoach": "Intervalo · round {round} · {coach}",
   "prompts.corner.title": "Córner de {name}",
@@ -113,5 +106,31 @@
   "prompts.corner.chip.headhunt.honest": "Você acerta menos",
   "prompts.corner.chip.headhunt.misleading": "Mesma precisão, mais força",
   "prompts.corner.chip.balanced.honest": "Sem vantagem para ninguém",
-  "prompts.corner.chip.balanced.misleading": "Mantém todas as opções"
+  "prompts.corner.chip.balanced.misleading": "Mantém todas as opções",
+  "prompts.chip.immediate.counterSub": "finalização",
+  "prompts.chip.immediate.reversal": "inverte a posição",
+  "prompts.chip.immediate.strike": "golpe em cheio",
+  "prompts.plan.wall.name": "Muralha",
+  "prompts.plan.wall.pitch": "Nada passa: defende a queda e devolve na saída.",
+  "prompts.plan.wall.chip": "+ defesa de queda · − iniciativa",
+  "prompts.plan.hunt.name": "Caçada",
+  "prompts.plan.hunt.pitch": "Você sabe onde ele falha. Vá direto nisso.",
+  "prompts.plan.hunt.chip": "+ nocaute · − fôlego",
+  "prompts.plan.locked": "Com {n} de preparo: {plan}",
+  "prompts.signature": "Seu golpe",
+  "prompts.signature.left.one": "{count} uso nesta luta",
+  "prompts.signature.left.other": "{count} usos nesta luta",
+  "prompts.studied": "Você estudou isto: faixa maior",
+  "prompts.action.sigCross": "Direto fulminante",
+  "prompts.action.sigCheckHook": "Gancho de encontro",
+  "prompts.action.sigHighKick": "Chute alto",
+  "prompts.action.sigBlast": "Baiana explosiva",
+  "prompts.action.sigRide": "Montada de chumbo",
+  "prompts.action.sigWall": "Virada na grade",
+  "prompts.action.sigGuillotine": "Guilhotina",
+  "prompts.action.sigTriangle": "Triângulo",
+  "prompts.action.sigSweep": "Raspagem",
+  "prompts.action.sigElbow": "Cotovelada giratória",
+  "prompts.action.sigLevelChange": "Finta e queda",
+  "prompts.action.sigLastStand": "Segundo fôlego"
 }

@@ -28,5 +28,15 @@
   "card.share.copied": "Copiado!",
   "card.quit": "Sair para o título",
   "card.retirement.wear": "O laudo médico saiu como a academia já esperava, depois de {fights}. Ninguém renova licença por sentimentalismo.",
-  "card.retirement.fights": "{fights}, e a licença vence junto com a última delas. Neste ramo, ninguém ganha uma extra só por pedir."
+  "card.retirement.fights": "{fights}, e a licença vence junto com a última delas. Neste ramo, ninguém ganha uma extra só por pedir.",
+  "card.belt": "Campeão {division}",
+  "card.belts.title": "Cinturões",
+  "card.belt.reigns.one": "{count} reinado",
+  "card.belt.reigns.other": "{count} reinados",
+  "card.belt.defences.zero": "sem defesas",
+  "card.belt.defences.one": "{count} defesa",
+  "card.belt.defences.other": "{count} defesas",
+  "card.rival.line": "{name}: {record}",
+  "card.share.native": "Compartilhar",
+  "card.new": "Nova carreira"
 }
