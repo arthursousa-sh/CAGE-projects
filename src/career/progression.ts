@@ -13,7 +13,7 @@ import { careerRng } from './seed';
 import { generateCoach } from './coach';
 import { lengthOf, type CareerLength } from './length';
 import type { Offer } from './offers';
-import { nextGrudge } from './rivals';
+import { headToHead, MAX_MEETINGS, nextGrudge, tonight, withMeetings } from './rivals';
 import { settleDeals } from './sponsors';
 import { initialCareerState, type CareerState } from '../state/store';
 
@@ -87,6 +87,7 @@ function nextBelts(
   division: string,
   title: TitleOutcome | null,
   opponent: Fighter,
+  outcome: FightOutcome,
 ): CareerState['belts'] {
   const belt = belts[division] ?? { held: false, reigns: 0, defences: 0, champion: null };
   switch (title) {
@@ -95,7 +96,12 @@ function nextBelts(
     case 'defended':
       return { ...belts, [division]: { ...belt, defences: belt.defences + 1 } };
     case 'lost':
-      return { ...belts, [division]: { ...belt, held: false, champion: opponent } };
+      return { ...belts, [division]: { ...belt, held: false, champion: withMeetings(opponent, tonight(outcome)) } };
+    case 'missed':
+      // Only a champion who took it off the player is kept here by name.
+      return belt.champion?.id === opponent.id
+        ? { ...belts, [division]: { ...belt, champion: withMeetings(opponent, tonight(outcome)) } }
+        : belts;
     default:
       return belts;
   }
@@ -227,6 +233,7 @@ export function applyAftermath(
     ...(title ? { title } : {}),
   };
   const fightHistory = [...career.fightHistory, summary];
+  const met = headToHead(fightHistory, offer.opponent.id);
   const settled = settleDeals(career.deals, {
     outcome, method: result.method, tier: offer.tier, streak: winStreak(fightHistory, player.id),
   });
@@ -238,11 +245,10 @@ export function applyAftermath(
     hype,
     ranking,
     fightHistory,
-    belts: nextBelts(career.belts, player.weightClass, title, offer.opponent),
-    // Beaten men leave the rung; so does a rival once the third fight is over,
-    // because there is no fourth.
-    beaten: outcome === 'win' || offer.kind === 'trilogy' ? [...career.beaten, offer.opponent.id] : career.beaten,
-    grudge: nextGrudge(career, offer, outcome),
+    belts: nextBelts(career.belts, player.weightClass, title, offer.opponent, outcome),
+    // Beaten men leave the rung, and so does anyone met three times.
+    beaten: outcome === 'win' || met.meetings >= MAX_MEETINGS ? [...career.beaten, offer.opponent.id] : career.beaten,
+    grudge: nextGrudge(career.grudge, offer, outcome, met),
     deals: settled.deals,
     slate: career.slate + 1,
   };

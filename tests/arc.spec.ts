@@ -7,7 +7,7 @@ import { cutThreshold, divisionForBuild, divisionMoves, DIVISIONS, isChampion, m
 import { CAREER_LENGTHS, lengthOf } from '../src/career/length';
 import { acceptOffer, slateFor, type Offer } from '../src/career/offers';
 import { nextRanking, winStreak } from '../src/career/progression';
-import { nextGrudge } from '../src/career/rivals';
+import { headToHead, MAX_MEETINGS, nextGrudge } from '../src/career/rivals';
 import { MAX_DEALS, settleDeals, signDeal, sponsorById, sponsorOffers } from '../src/career/sponsors';
 import { cornerCoach, hireStaff, staffCost, STAFF_ROLES } from '../src/career/staff';
 import { newlyUnlocked, toggleTrait } from '../src/career/traits';
@@ -136,26 +136,54 @@ describe('rivals come back (the M12 gate: a rematch happens in a seeded career)'
         if (offer.kind === 'trilogy') { trilogies++; expect(before).toBe(2); }
         meetings.set(offer.opponent.id, before + 1);
       });
-      // No fourth fight, unless it is for the belt one of them holds.
-      fights.forEach(({ offer }, k) => {
-        if (offer.kind !== 'trilogy') return;
-        const again = fights.slice(k + 1).filter((later) => later.offer.opponent.id === offer.opponent.id);
-        expect(again.every((later) => later.offer.kind === 'title' || later.offer.kind === 'defence')).toBe(true);
-      });
     }
     expect(rematches).toBeGreaterThan(5);
     expect(trilogies).toBeGreaterThan(0);
   });
 
+  it('nobody is met a fourth time, whoever came between, unless it is for a belt', () => {
+    // The ladder keeps a man on his rung until somebody beats him, so a player
+    // who keeps losing to him kept meeting him: five times, in one career seen
+    // on screen, because losing to somebody else had reset the count.
+    let most = 0;
+    for (let i = 0; i < 40; i++) {
+      const { fights } = playCareer(prospect(`AGAIN${i}`, { length: 'long' }));
+      const met = new Map<string, number>();
+      for (const { offer } of fights) {
+        const before = met.get(offer.opponent.id) ?? 0;
+        met.set(offer.opponent.id, before + 1);
+        if (offer.kind !== 'title' && offer.kind !== 'defence') most = Math.max(most, before + 1);
+      }
+    }
+    expect(most).toBe(MAX_MEETINGS);
+  });
+
+  it('a rival still on his rung is offered as what he is', () => {
+    const slate = slateFor({ ...base, ranking: 9 });
+    const { opponent, ranking } = slate[1];
+    const lost = { fighterAId: base.player!.id, fighterBId: opponent.id, winnerId: opponent.id } as CareerState['fightHistory'][number];
+    const again = slateFor({ ...base, ranking: 9, fightHistory: [lost] });
+    expect(again).toHaveLength(slate.length);
+    expect(again[1]).toMatchObject({ kind: 'rematch', ranking, tier: 'main' });
+    expect(again[1].opponent.record.wins).toBe(opponent.record.wins + 1);
+    expect(slateFor({ ...base, ranking: 9, fightHistory: [lost, lost] })[1].kind).toBe('trilogy');
+  });
+
   it('a score settled is forgotten, and a beaten stranger never becomes one', () => {
     const offer = slateFor({ ...base, ranking: 9 })[1];
-    expect(nextGrudge({ grudge: null }, offer, 'win')).toBeNull();
-    const first = nextGrudge({ grudge: null }, offer, 'loss')!;
+    const met = (...outcomes: ('win' | 'loss' | 'draw')[]) => headToHead(outcomes.map((outcome) => ({
+      fighterBId: offer.opponent.id, winnerId: outcome === 'win' ? 'me' : outcome === 'loss' ? offer.opponent.id : null,
+    })), offer.opponent.id);
+    expect(met('loss', 'draw', 'win')).toEqual({ meetings: 3, wins: 1, losses: 1, draws: 1 });
+    expect(nextGrudge(null, offer, 'win', met('win'))).toBeNull();
+    const first = nextGrudge(null, offer, 'loss', met('loss'))!;
     expect(first).toMatchObject({ meetings: 1, losses: 1 });
     expect(first.fighter.record.wins).toBe(offer.opponent.record.wins + 1);
-    const even = nextGrudge({ grudge: first }, offer, 'win')!;
-    expect(even).toMatchObject({ meetings: 2, wins: 1, losses: 1 });
-    expect(nextGrudge({ grudge: even }, offer, 'loss')).toBeNull();
+    expect(nextGrudge(first, offer, 'win', met('loss', 'win'))).toMatchObject({ meetings: 2, wins: 1, losses: 1 });
+    expect(nextGrudge(first, offer, 'loss', met('loss', 'win', 'loss'))).toBeNull();
+    // Somebody else's grudge survives a night that was not about him.
+    const other = { ...first, fighter: { ...first.fighter, id: 'somebody-else' } };
+    expect(nextGrudge(other, offer, 'win', met('win'))).toBe(other);
   });
 });
 

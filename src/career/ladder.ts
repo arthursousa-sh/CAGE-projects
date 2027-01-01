@@ -12,6 +12,7 @@ import { beltOf, isChampion } from './divisions';
 import { generateGym, type Gym } from './gym';
 import { lengthOf } from './length';
 import { generateOpponent } from './matchmaking';
+import { headToHead, withMeetings } from './rivals';
 import { careerRng } from './seed';
 
 export const LADDER_DEPTH = balance.unrankedEntryRanking;
@@ -23,7 +24,7 @@ export interface Contender {
   gym: Gym;
 }
 
-type LadderView = Pick<CareerState, 'seed' | 'beaten' | 'length' | 'belts'>;
+type LadderView = Pick<CareerState, 'seed' | 'beaten' | 'length' | 'belts' | 'fightHistory'>;
 
 /** How much better (or worse) than his archetype a man on this rung is. */
 export function rungStrength(slot: number | null, length: CareerState['length']): number {
@@ -45,23 +46,31 @@ export function withStrength(fighter: Fighter, delta: number): Fighter {
 }
 
 const contenderId = (division: string, slot: number, generation: number) => `lad-${division}-${slot}-${generation}`;
+const streamIndex = (slot: number, generation: number) => slot * 64 + generation;
+
+const gymOf = (career: LadderView, division: string, index: number) =>
+  generateGym(careerRng(`${career.seed}:gym:${division}`, 'opponent', index), balance, 'oppgym');
 
 export function contenderAt(career: LadderView, division: string, slot: number): Contender {
-  if (slot === CHAMPION_SLOT) {
-    const usurper = beltOf(career, division)?.champion;
-    if (usurper) return { fighter: usurper, gym: generateGym(careerRng(`${career.seed}:gym`, 'opponent', 0), balance, 'oppgym') };
+  // A man who took the belt off the player is kept as he was that night, and
+  // his old rung goes to somebody else.
+  const usurper = beltOf(career, division)?.champion ?? null;
+  if (slot === CHAMPION_SLOT && usurper) {
+    const [from = 0, generation = 0] = usurper.id.split('-').slice(2).map(Number);
+    return { fighter: usurper, gym: gymOf(career, division, streamIndex(from, generation)) };
   }
   let generation = 0;
-  while (career.beaten.includes(contenderId(division, slot, generation))) generation++;
-  const index = slot * 64 + generation;
+  while ([...career.beaten, usurper?.id].includes(contenderId(division, slot, generation))) generation++;
+  const index = streamIndex(slot, generation);
   const fighter = generateOpponent(
     archetypes, namePools, careerRng(`${career.seed}:ladder:${division}`, 'opponent', index),
     { weightClass: division, idPrefix: 'opp', ranking: Math.max(1, slot) },
     (faceRng) => serializeFaceCode(faceFromSeed(faceRng)),
   );
+  const id = contenderId(division, slot, generation);
   return {
-    fighter: withStrength({ ...fighter, id: contenderId(division, slot, generation) }, rungStrength(slot, career.length)),
-    gym: generateGym(careerRng(`${career.seed}:gym:${division}`, 'opponent', index), balance, 'oppgym'),
+    fighter: withMeetings(withStrength({ ...fighter, id }, rungStrength(slot, career.length)), headToHead(career.fightHistory, id)),
+    gym: gymOf(career, division, index),
   };
 }
 

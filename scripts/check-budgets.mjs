@@ -6,17 +6,18 @@
 //
 // §15.9's table, and where each line is enforced:
 //
-//   | CSS                          | 40KB raw / 10KB gzip| here                  |
+//   | CSS                          | 56KB raw / 14KB gzip| here                  |
 //   | Fonts                        | 60KB total woff2    | here                  |
-//   | Inline SVG (faces+flags+     | 14KB                | tests/sprite.spec.ts  |
-//   |   plates)                    |                     |                       |
-//   | JS delta, M9 (since M8)      | 60KB raw            | here                  |
+//   | Inline SVG (flags+plates+    | 24KB                | tests/sprite.spec.ts  |
+//   |   one whole fighter)         |                     |                       |
+//   | JS delta, M10-M16 (since M9) | 104KB raw           | here                  |
 //   | Total transfer, gzipped      | 220KB               | here                  |
 //   | Raster assets                | 200KB, favicon exc. | here                  |
 //   | DOM nodes, busiest screen    | 1200                | driver.mjs            |
 //
-// The table above shows M9's ceilings, set at Loop 9.0 (the revamp spec, §4,
-// replaces the M6-era figures). The history of the earlier ones stays below.
+// The table above shows the ceilings M16 closed on, set from its own build. The
+// one that binds is the total: 220KB is spec §4's figure for the whole revamp,
+// it did not move, and M16 closed at about 180KB. The history stays below.
 //
 // Inline SVG lives in sprite.spec.ts because the geometry is JSX: it is
 // measurable at source (where the per-family 1.5KB/6KB sub-budgets already
@@ -56,6 +57,9 @@ const M7_BASELINE_JS_BYTES = 241_671;
 //            three chunks index.html references (95,769 + 78,562 + 55,701).
 //            The M8 life-deck cut (Loop 8.8) left it below M7's.
 const M8_BASELINE_JS_BYTES = 230_032;
+//   M9 close (333a2a7, "Fight night")                   290_877 bytes
+//            Read off that commit's own CI build: 284.06KB in three chunks.
+const M9_BASELINE_JS_BYTES = 290_877;
 
 // §15.9's "JS delta from the revamp" measured what M6 cost, and M6 is closed:
 // it settled at 22.84KB against an amended 24KB ceiling. Loop 7.1 showed why it
@@ -71,13 +75,19 @@ const BUDGETS = {
   // M9 ceilings, set at Loop 9.0: the revamp (spec §4) is a presentation and
   // content milestone sequence, so CSS and total transfer get room M6-M8 never
   // had. Fonts stay at 60KB.
-  cssRaw: 40 * KB,
-  cssGzip: 10 * KB,
+  //
+  // CSS re-set at M16: 40/10 -> 56/14KB. Seven milestones of screens, and every
+  // one of them with a stylesheet of its own, where M6-M8 composed theirs from
+  // the kit inside a 28KB line. Measured 52/12.8KB.
+  cssRaw: 56 * KB,
+  cssGzip: 14 * KB,
   fontsTotal: 60 * KB,
-  // M9's own line, since the M8 close. Like M6-M8 it is settled and replaced
-  // when M9 closes; 60KB is spec §4's figure for fight night and the language
-  // layer.
-  m9JsDeltaRaw: 60 * KB,
+  // M9 settled at 59.42KB of its 60KB. This is what replaces it: one line for
+  // M10-M16, which were built and released together. Measured 96KB: the camp,
+  // the career arc, the portrait engine, character creation and the sound, with
+  // the ladder, the card, scouting, the fighter and the team already in chunks
+  // of their own.
+  m16JsDeltaRaw: 104 * KB,
   // §15.9, amended at Loop 7.15: 25 -> 40KB raw.
   //
   // The 25KB was §16.9's estimate of "narration, beats, identity, gym, routing",
@@ -315,11 +325,17 @@ console.log(
     ` — M7 ${fmt(M7_BASELINE_JS_BYTES)} -> M8 ${fmt(M8_BASELINE_JS_BYTES)}\n`,
 );
 
+// Settled history, on the same footing: what M9 cost.
+console.log(
+  `M9 cost (settled): ${fmtSigned(M9_BASELINE_JS_BYTES - M8_BASELINE_JS_BYTES)} raw` +
+    ` — M8 ${fmt(M8_BASELINE_JS_BYTES)} -> M9 ${fmt(M9_BASELINE_JS_BYTES)}\n`,
+);
+
 check(
-  'M9 JS delta since M8 (raw)',
-  entryBytes - M8_BASELINE_JS_BYTES,
-  BUDGETS.m9JsDeltaRaw,
-  `entry ${fmt(entryBytes)}${entryNote} - M8 baseline ${fmt(M8_BASELINE_JS_BYTES)}${lazyNote}`,
+  'M10-M16 JS delta since M9 (raw)',
+  entryBytes - M9_BASELINE_JS_BYTES,
+  BUDGETS.m16JsDeltaRaw,
+  `entry ${fmt(entryBytes)}${entryNote} - M9 baseline ${fmt(M9_BASELINE_JS_BYTES)}${lazyNote}`,
 );
 
 // §16.9's narration chunk.

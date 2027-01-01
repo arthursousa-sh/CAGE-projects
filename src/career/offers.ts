@@ -15,6 +15,7 @@ import { CHAMPION_SLOT, contenderAt, LADDER_DEPTH, rungStrength, slotAtRanking, 
 import { fightLimit, fightsOnRecord, lengthOf } from './length';
 import { sponsorPurseMultiplier } from './life';
 import { generateOpponent, offerQuality } from './matchmaking';
+import { headToHead, meetingKind, type HeadToHead } from './rivals';
 import { careerRng } from './seed';
 
 /** The stride of the opponent streams, and the most cards a slate can show. */
@@ -93,6 +94,21 @@ function priced(career: CareerState, base: Omit<Offer, 'purse' | 'hypeReward'>):
   };
 }
 
+/** Somebody the player has fought before: he has been training too, and the
+ *  second and third fights are main events with a full camp. */
+function again(
+  met: HeadToHead,
+  base: Pick<Offer, 'slot' | 'opponent' | 'gym' | 'ranking'>,
+): Omit<Offer, 'purse' | 'hypeReward'> {
+  return {
+    ...base,
+    kind: meetingKind(met),
+    opponent: withStrength(base.opponent, balance.offers.rematchGrowth),
+    tier: 'main',
+    weeksOut: balance.offers.rematchWeeks,
+  };
+}
+
 export function slateFor(career: CareerState): Offer[] {
   const player = career.player;
   if (player === null) return [];
@@ -121,10 +137,13 @@ export function slateFor(career: CareerState): Offer[] {
       const { fighter, gym } = ranking === null
         ? unrankedOpponent(career.seed, career.slate, slot, division)
         : contenderAt(career, division, slotAtRanking(ranking, own));
-      offers.push(priced(career, {
-        slot, kind: 'regular', opponent: outsized(fighter, steps), gym, ranking,
-        tier: tierFor(ranking, career.hype), weeksOut: weeksFor(career, slot),
-      }));
+      const met = headToHead(career.fightHistory, fighter.id);
+      offers.push(priced(career, met.meetings === 0
+        ? {
+          slot, kind: 'regular', opponent: outsized(fighter, steps), gym, ranking,
+          tier: tierFor(ranking, career.hype), weeksOut: weeksFor(career, slot),
+        }
+        : again(met, { slot, opponent: outsized(fighter, steps), gym, ranking })));
     }
     if (own === 1) {
       const { fighter, gym } = contenderAt(career, division, CHAMPION_SLOT);
@@ -143,15 +162,9 @@ export function slateFor(career: CareerState): Offer[] {
   const beltHolder = champion ? null : contenderAt(career, division, CHAMPION_SLOT).fighter.id;
   if (grudge && !champion && grudge.fighter.id !== beltHolder
     && !offers.some((offer) => offer.opponent.id === grudge.fighter.id)) {
-    offers.push(priced(career, {
-      slot: REMATCH_SLOT,
-      kind: grudge.meetings >= 2 ? 'trilogy' : 'rematch',
-      opponent: withStrength(grudge.fighter, balance.offers.rematchGrowth),
-      gym: grudge.gym,
-      ranking: grudge.ranking,
-      tier: 'main',
-      weeksOut: balance.offers.rematchWeeks,
-    }));
+    offers.push(priced(career, again(grudge, {
+      slot: REMATCH_SLOT, opponent: grudge.fighter, gym: grudge.gym, ranking: grudge.ranking,
+    })));
   }
   return offers;
 }

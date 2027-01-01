@@ -94,6 +94,22 @@ describe('every division has its own ladder and its own belt (M13)', () => {
     const usurper = contenderAt(base, division, 2).fighter;
     const lost = { [division]: { held: false, reigns: 1, defences: 0, champion: usurper } };
     expect(championOf({ ...base, belts: lost })!.id).toBe(usurper.id);
+    // And off the rung he climbed from: nobody is the champion and ranked too.
+    for (const ranking of [1, 4, null]) {
+      const ids = rungsFor({ ...base, ranking, belts: lost }).map((rung) => rung.fighter.id);
+      expect(ids).not.toContain(usurper.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+
+  it('a man met in the cage has that night on his record', () => {
+    const division = base.player!.weightClass;
+    const before = contenderAt(base, division, 4).fighter;
+    const night = (winnerId: string | null) => ({ fighterAId: base.player!.id, fighterBId: before.id, winnerId }) as CareerState['fightHistory'][number];
+    const after = contenderAt({ ...base, fightHistory: [night(before.id), night(null)] }, division, 4).fighter;
+    expect(after.record).toMatchObject({ wins: before.record.wins + 1, losses: before.record.losses, draws: before.record.draws + 1 });
+    expect(contenderAt({ ...base, fightHistory: [night(before.id)] }, division, 5).fighter)
+      .toEqual(contenderAt(base, division, 5).fighter);
   });
 });
 
