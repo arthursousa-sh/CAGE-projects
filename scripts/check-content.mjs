@@ -31,29 +31,14 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONTENT = join(ROOT, 'src', 'content');
 
+// The lists live beside the career code because the character creator checks
+// what a player types against the same ones (career/persona.ts).
+const DENYLIST = JSON.parse(readFileSync(join(ROOT, 'src', 'career', 'denylist.json'), 'utf-8'));
+
 /** Promotion, venue, and org marks. Banned as substrings, anywhere. */
-export const BANNED_MARKS = [
-  'ufc',
-  'octagon',
-  'zuffa',
-  'bellator',
-  'strikeforce',
-  'invicta',
-  'pride fc',
-  'one championship',
-  'dana white',
-  'endeavor',
-  // Loop 9.15: the Brazilian scene.
-  'jungle fight',
-  'shooto',
-  'pfl',
-  'rizin',
-  'cage warriors',
-  'lfa',
-  'one fc',
-  "it's time",
-  'haja coração',
-];
+export const BANNED_MARKS = DENYLIST.marks;
+
+/** Real fighters' nicknames. Banned as whole values. */
 
 /**
  * Real fighters' monikers. Banned as whole values.
@@ -63,19 +48,7 @@ export const BANNED_MARKS = [
  * likely to land on, and to fail loudly enough that "is this someone's?" gets
  * asked before a pool is committed.
  */
-export const BANNED_MONIKERS = [
-  'notorious', 'bones', 'rowdy', 'spider', 'last stylebender', 'stylebender',
-  'diamond', 'el cucuy', 'cucuy', 'wonderboy', 'thug', 'bullet', 'cyborg',
-  'mighty mouse', 'korean zombie', 'platinum', 'gamebred', 'eagle', 'blessed',
-  'reaper', 'count', 'rampage', 'prodigy', 'axe murderer', 'natural', 'dragon',
-  'showtime', 'sugar', 'suga', 'poatan', 'borz', 'do bronx', 'chito',
-  'iron', 'baddest man on the planet', 'money', 'pretty boy', 'hitman',
-  'california kid', 'huntington beach bad boy', 'the american gangster',
-  'crippler', 'janitor', 'phenom', 'dean of mean', 'smashing machine',
-  'ruthless', 'the young assassin', 'stun gun', 'the last emperor',
-  'minotauro', 'minotouro', 'shogun', 'aranha', 'cigano', 'bigfoot', 'pezão',
-  'jacaré', 'thug rose', 'lyoto', 'machida',
-];
+export const BANNED_MONIKERS = DENYLIST.monikers;
 
 /** Lowercased, accents and punctuation stripped, leading article ("the", "o",
  *  "a") dropped, spaces collapsed. */
