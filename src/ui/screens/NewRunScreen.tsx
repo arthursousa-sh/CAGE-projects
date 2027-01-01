@@ -23,8 +23,10 @@ import { Sheet } from '../components/Sheet';
 import { RevealScreen } from './RevealScreen';
 import styles from './NewRunScreen.module.css';
 
-/** Spec §6 M12's targets, for a player who answers promptly. */
-const MINUTES: Record<CareerLength, number> = { short: 20, standard: 40, long: 75 };
+/** Timed in a browser at the pace of somebody reading everything: 24.5 and 53.8
+ *  minutes for the first two, and the third worked out from them. Spec §6 M12
+ *  aimed for 20, 40 and 75; the screen promises what was measured. */
+const MINUTES: Record<CareerLength, number> = { short: 25, standard: 50, long: 90 };
 
 /** A whole fighter from one seed: what "Sortear" deals, and what today deals. */
 export function dealtCareer(seed: string, daily: boolean, length: CareerLength): CareerState {

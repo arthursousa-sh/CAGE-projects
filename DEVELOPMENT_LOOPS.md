@@ -1577,7 +1577,7 @@ The user asked for everything left in the design at once, to review it a single 
 
 | Exit item | Result |
 |---|---|
-| Each length lands in its time band | @@TEMPO@@ |
+| Each length lands in its time band | **over**: 24.5 minutes short and 53.8 standard against targets of 20 and 40, timed in a browser at a reading pace (9s an event, 7s a week's plan, 3s a decision); long is about 90 against 75, worked out from those. The screen prints the measured times |
 | A title shot inside a short career | pass: of its 8 fights, entering the ranking, climbing it and taking the belt need 5 wins |
 | A rematch in a seeded career | pass, and never a fourth meeting except for a belt (`tests/arc.spec.ts`) |
 | Traits pass the lab gates | pass: each helps its owner in an even fight, and none by much |

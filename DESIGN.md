@@ -1200,7 +1200,7 @@ after 8, 15 or 25 fights, or when the body gives out: the card
 
 ### 17.5 The career
 
-- **Lengths:** 8, 15 or 25 fights, moving 5, 3 or 2 rungs a win. The daily is always short.
+- **Lengths:** 8, 15 or 25 fights, moving 5, 3 or 2 rungs a win: about 25, 50 and 90 minutes for somebody who reads everything. The daily is always short.
 - **Belts:** #1 earns five rounds for the belt. A champion only gets challengers, as strong as the man he took it from and 1.5 better with each defence. Whoever takes the belt keeps it until he is beaten for it.
 - **Divisions:** featherweight (66kg) to middleweight (84kg). The build decides the first one. Changing keeps the belt left behind, so two at once are possible.
 - **Traits:** one per attribute, earned at 85, two in use.

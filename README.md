@@ -7,7 +7,7 @@
 
 ## What it is
 
-CAGE is a passion project: a light RPG where you build a fighter, sign dated fights, spend camp weeks getting ready for them, keep a life going on the side, and fight your way up a ranking ladder to a belt. A career is one bounded run of about 20, 40 or 75 minutes. The game is in Brazilian Portuguese; the code and the documents are in English.
+CAGE is a passion project: a light RPG where you build a fighter, sign dated fights, spend camp weeks getting ready for them, keep a life going on the side, and fight your way up a ranking ladder to a belt. A career is one bounded run of about 25, 50 or 90 minutes. The game is in Brazilian Portuguese; the code and the documents are in English.
 
 It is not a simulation of any real promotion or roster. All fighters, gyms, promoters, and events are fictional.
 
