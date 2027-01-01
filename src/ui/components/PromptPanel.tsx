@@ -69,8 +69,6 @@ export function PromptPanel({
         promptIndex={prompt.index}
         round={prompt.round}
       >
-        {/* Skip sits above the pad, away from a thumb that is tapping. */}
-        <SheetFooter onSkip={onSkip} />
         {studied && <p class={styles.studied}>{t('prompts.studied')}</p>}
         <GesturePad
           spec={spec}

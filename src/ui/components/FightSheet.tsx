@@ -60,24 +60,24 @@ export function FightSheet({ kind, label, eyebrow, title, promptIndex, round, po
 }
 
 interface SheetFooterProps {
-  /** What "Automático" will do. Omitted on the gesture, which has no auto. */
-  autoHint?: string;
-  onAuto?: () => void;
+  /** What "Automático" will do. */
+  autoHint: string;
+  onAuto: () => void;
   onSkip: () => void;
 }
 
-/** "Automático" and "Pular para o fim", the two ways out every panel offers. */
+/** "Automático" and "Pular para o fim", the two ways out of every decision. A
+ *  gesture has neither: it ends by itself in a few seconds, and a button beside
+ *  the pad is one a busy thumb finds. */
 export function SheetFooter({ autoHint, onAuto, onSkip }: SheetFooterProps) {
   return (
     <div class={styles.footer}>
-      {onAuto && (
-        <Button block onClick={onAuto} data-auto>
-          <span class={styles.auto}>
-            <span>{t('prompts.auto')}</span>
-            {autoHint && <span class={styles.hint}>{autoHint}</span>}
-          </span>
-        </Button>
-      )}
+      <Button block onClick={onAuto} data-auto>
+        <span class={styles.auto}>
+          <span>{t('prompts.auto')}</span>
+          <span class={styles.hint}>{autoHint}</span>
+        </span>
+      </Button>
       <Button variant="ghost" onClick={onSkip} data-skip>{t('fight.skip')}</Button>
     </div>
   );

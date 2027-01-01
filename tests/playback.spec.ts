@@ -171,6 +171,25 @@ describe('the HUD agrees with the line on screen, at every beat', () => {
     });
   }
 
+  it('a knockout empties the bar of the man who is out, whatever it held; a tap does not', () => {
+    let fresh = 0;
+    for (const { result } of sample) {
+      const { fighterAId: a, fighterBId: b, winnerId } = result.summary;
+      const at = (count: number) => deriveHudState(result.events, count, a, b);
+      const loser = winnerId === a ? 'healthB' : 'healthA';
+      const before = at(result.events.length - 1)[loser];
+      const after = at(result.events.length)[loser];
+      if (result.method === 'KO' || result.method === 'TKO') {
+        if (before > 60) fresh++;
+        expect(after).toBe(0);
+      } else {
+        expect(after).toBe(before);
+      }
+    }
+    // The case it is for: one clean shot on somebody the bar called healthy.
+    expect(fresh).toBeGreaterThan(0);
+  });
+
   it('the cursor only ever moves forward as beats are revealed', () => {
     for (const { result, beats } of sample) {
       let previous = 0;

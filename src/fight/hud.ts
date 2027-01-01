@@ -57,6 +57,11 @@ export function deriveHudState(events: FightEvent[], revealCount: number, aId: s
       // cost; "hurt" is only ever about right now.
       state.rockedA = false;
       state.rockedB = false;
+    } else if (event.t === 'finish' && event.method !== 'SUB') {
+      // One clean shot can end it with the bar near full. He is out all the
+      // same, and a bar that says 96 over an unconscious man reads as a bug.
+      if (event.who === aId) state.healthB = 0;
+      else if (event.who === bId) state.healthA = 0;
     }
   }
   return state;
