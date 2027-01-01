@@ -28,6 +28,10 @@ import { play } from '../sound/play';
 import { RevealScreen } from './RevealScreen';
 import styles from './ChargenWrapper.module.css';
 
+/** The game speaks Portuguese, so the first country on the list is the one most
+ *  of its players are from. */
+const COUNTRIES = ['Brazil', ...NATIONALITIES.filter((id) => id !== 'Brazil')];
+
 const STEPS = ['who', 'look', 'origin', 'style', 'licence'] as const;
 type Step = (typeof STEPS)[number];
 
@@ -100,7 +104,7 @@ export function ChargenWrapper() {
             <h2 class={styles.heading}>{t('chargen.nationality')}</h2>
             <Options
               grid label={t('chargen.nationality')} value={persona.nationality} onPick={(nationality) => patch({ nationality, ...(typedName ? {} : { name: randomName(rng, nationality) }) })}
-              options={NATIONALITIES.map((id) => ({ id, label: nationalityName(id), icon: <FlagChip nationality={id} /> }))}
+              options={COUNTRIES.map((id) => ({ id, label: nationalityName(id), icon: <FlagChip nationality={id} /> }))}
             />
           </div>
           <NameFields

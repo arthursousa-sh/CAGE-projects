@@ -85,6 +85,16 @@
   cursor: pointer;
 }
 
+.how summary::before {
+  content: '+';
+  width: 1.4em;
+  color: var(--mark-alt);
+}
+
+.how[open] summary::before {
+  content: '\2212';
+}
+
 .how ol {
   display: grid;
   gap: var(--sp-3);

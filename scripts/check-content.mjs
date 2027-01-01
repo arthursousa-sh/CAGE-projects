@@ -38,8 +38,6 @@ const DENYLIST = JSON.parse(readFileSync(join(ROOT, 'src', 'career', 'denylist.j
 /** Promotion, venue, and org marks. Banned as substrings, anywhere. */
 export const BANNED_MARKS = DENYLIST.marks;
 
-/** Real fighters' nicknames. Banned as whole values. */
-
 /**
  * Real fighters' monikers. Banned as whole values.
  *

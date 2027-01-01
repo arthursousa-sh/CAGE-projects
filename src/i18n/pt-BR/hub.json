@@ -39,11 +39,12 @@
   "hub.menu.card": "Ficha",
   "hub.menu.card.hint": "Cartel e história",
   "hub.menu.settings": "Configurações",
-  "hub.menu.new": "{n} novo",
   "hub.recent": "Lutas recentes",
   "hub.over": "Fim de carreira",
   "hub.ladder": "Ranking",
   "hub.hypeOnWin": "Hype se vencer",
   "hub.meetings.one": "{wins}-{losses}-{draws} em {count} encontro",
-  "hub.meetings.other": "{wins}-{losses}-{draws} em {count} encontros"
+  "hub.meetings.other": "{wins}-{losses}-{draws} em {count} encontros",
+  "hub.menu.new.one": "{count} novo",
+  "hub.menu.new.other": "{count} novos"
 }

@@ -69,8 +69,7 @@ describe('signature moves (M11)', () => {
   it('is always worth a gesture, and always costs something when it misses', () => {
     for (const a of signatures) {
       expect(a.gesture, a.id).not.toBe('none');
-      const { ticks: _ticks, ...fail } = a.onFail;
-      expect(Object.keys(fail).length, a.id).toBeGreaterThan(0);
+      expect(Object.keys(a.onFail).filter((key) => key !== 'ticks').length, a.id).toBeGreaterThan(0);
     }
   });
 });

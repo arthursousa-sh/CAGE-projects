@@ -132,12 +132,12 @@ export function CareerScreen() {
           <>
             <Tile
               href={`#${STYLE_ROUTE}`} label={t('hub.menu.style')} hint={t('hub.menu.style.hint')}
-              badge={newTraits > 0 ? t('hub.menu.new', { n: formatNumber(newTraits) }) : null}
+              badge={newTraits > 0 ? tn('hub.menu.new', newTraits) : null}
             />
             <Tile
               href={`#${TEAM_ROUTE}`} label={t('hub.menu.team')} hint={t('hub.menu.team.hint')}
               badge={career.deals.length === 0 && sponsorOffers(career).length > 0
-                ? t('hub.menu.new', { n: formatNumber(sponsorOffers(career).length) }) : null}
+                ? tn('hub.menu.new', sponsorOffers(career).length) : null}
             />
           </>
         )}
