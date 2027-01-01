@@ -18,7 +18,8 @@
       "hurtThem": "swarm"
     },
     "fitsArchetypes": [
-      "wrestler"
+      "wrestler",
+      "grappler"
     ]
   },
   {
@@ -82,5 +83,62 @@
       "hurtThem": "patient"
     },
     "fitsArchetypes": []
+  },
+  {
+    "id": "wall",
+    "tactics": [
+      "balanced"
+    ],
+    "defaults": {
+      "feetOffence": "counter",
+      "feetDefence": "clinch",
+      "takedownTheirs": "counterKnee",
+      "takedownYours": "abort",
+      "groundTop": "groundAndPound",
+      "groundBottom": "getUp",
+      "subTheirs": "scrambleOut",
+      "subYours": "tighten",
+      "hurtYou": "clinchUp",
+      "hurtThem": "swarm"
+    },
+    "fitsArchetypes": [],
+    "prep": 40,
+    "bonus": {
+      "situations": [
+        "takedownTheirs",
+        "groundBottom",
+        "subTheirs"
+      ],
+      "points": 8
+    }
+  },
+  {
+    "id": "hunt",
+    "tactics": [
+      "pressPace",
+      "headhunt"
+    ],
+    "defaults": {
+      "feetOffence": "pressure",
+      "feetDefence": "slip",
+      "takedownTheirs": "sprawl",
+      "takedownYours": "drive",
+      "groundTop": "hunt",
+      "groundBottom": "getUp",
+      "subTheirs": "defend",
+      "subYours": "tighten",
+      "hurtYou": "shell",
+      "hurtThem": "swarm"
+    },
+    "fitsArchetypes": [],
+    "prep": 70,
+    "bonus": {
+      "situations": [
+        "feetOffence",
+        "groundTop",
+        "hurtThem"
+      ],
+      "points": 6
+    }
   }
 ]

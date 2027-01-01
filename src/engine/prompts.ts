@@ -22,8 +22,9 @@
 
 import { actions, balance, gamePlans } from '../content';
 import { rollLogistic, type RNG } from './rng';
-import type { Pillars } from './round';
+import { groundSkill, takedownSkill, type Pillars } from './round';
 import type {
+  Attributes,
   ActionDef,
   GamePlan,
   GamePlanId,
@@ -150,7 +151,7 @@ export function tickWindow(active: ActiveWindow | null): void {
 export interface ExchangeSide {
   pillars: Pillars;
   stamina: number;
-  fighter: { weakness: WeaknessId | null };
+  fighter: { weakness: WeaknessId | null; attributes: Attributes };
 }
 
 /**
@@ -191,6 +192,31 @@ function clampPerformance(performance: number): number {
   return Math.max(-1, Math.min(1, performance));
 }
 
+/** M10/M11: what the camp and the identity add to one exchange. */
+export interface ExchangeExtras {
+  /** Flat points for side a: preparation and traits. */
+  bonusA?: number;
+  /** Flat points for side b: traits. */
+  bonusB?: number;
+  /** Side a's signature move, when it still has uses left. */
+  signature?: string;
+}
+
+function planBonus(plan: GamePlan, situation: PromptSituation): number {
+  return plan.bonus?.situations.includes(situation) ? plan.bonus.points : 0;
+}
+
+const ON_THE_GROUND: readonly PromptSituation[] = ['groundTop', 'groundBottom', 'subTheirs', 'subYours'];
+
+/** The skill a side brings to an action: its pillar, with grappling split into
+ *  the half the situation is about. A choke off a shot is ground work. */
+function skillIn(side: ExchangeSide, action: ActionDef, situation: PromptSituation): number {
+  if (action.pillar !== 'grappling') return side.pillars[action.pillar];
+  return ON_THE_GROUND.includes(situation) || action.immediate === 'counterSub'
+    ? groundSkill(side.fighter.attributes)
+    : takedownSkill(side.fighter.attributes);
+}
+
 /**
  * Resolve prompt `index` in `situation`.
  *
@@ -213,6 +239,7 @@ export function resolveExchange(
   inputs: PromptInputs,
   policy: PromptPolicy | undefined,
   rng: RNG,
+  extras: ExchangeExtras = {},
 ): Exchange {
   const defaultA = planA.defaults[situation];
   const recorded = inputs[index];
@@ -220,7 +247,11 @@ export function resolveExchange(
   const answer = recorded ?? policy?.(situation, defaultA) ?? null;
 
   const answered = answer ? ACTIONS_BY_ID.get(answer.action) : undefined;
-  const actionA = answered && answered.situation === situation ? answered : actionById(defaultA);
+  // A signature move is only an answer for the fighter who owns it, and only
+  // while it has uses left; anything else falls back to the plan's default.
+  const allowed = answered && answered.situation === situation
+    && (answered.signature === undefined || answered.id === extras.signature);
+  const actionA = allowed ? answered : actionById(defaultA);
   const performance = answer ? clampPerformance(answer.performance) : 0;
   const actionB = actionById(planB.defaults[mirrorSituation(situation)]);
 
@@ -229,10 +260,12 @@ export function resolveExchange(
   const weakness = exchangeWeakness(situation, actionA);
   const penalty = (side: 'a' | 'b', runtime: ExchangeSide) =>
     weakness?.defender === side && runtime.fighter.weakness === weakness.id ? balance.weaknessPenalty : 0;
-  const pillarA = a.pillars[actionA.pillar] - penalty('a', a);
-  const pillarB = b.pillars[actionB.pillar] - penalty('b', b);
-  const attack = (pillarA * a.stamina) / 100 + actionA.base + performance * balance.promptSkillSwing;
-  const defence = (pillarB * b.stamina) / 100 + actionB.base;
+  const pillarA = skillIn(a, actionA, situation) - penalty('a', a);
+  const pillarB = skillIn(b, actionB, situation) - penalty('b', b);
+  const attack = (pillarA * a.stamina) / 100 + actionA.base + performance * balance.promptSkillSwing
+    + planBonus(planA, situation) + (extras.bonusA ?? 0);
+  const defence = (pillarB * b.stamina) / 100 + actionB.base
+    + planBonus(planB, mirrorSituation(situation)) + (extras.bonusB ?? 0);
   const success = rollLogistic(attack, defence, balance.kPrompt, rng);
 
   return { actionA, actionB, success, played };

@@ -35,21 +35,27 @@ import {
   resolveStrike,
   rollFinish,
   staminaDrainPerTick,
+  effectivePower,
+  groundSkill,
   strikeDamage,
+  takedownSkill,
   tickStamina,
   type Pillars,
 } from './round';
 import { resolveCutPenalty } from './weightcut';
 import { decideFight, scoreFight, scorecardTotal, type RoundTape } from './judging';
 import { balance, judges } from '../content';
-import { promptBudget, roundsFor } from './tier';
+import { paceOf, promptBudget, roundsFor } from './tier';
+import { traitEffects, type TraitEffects } from './traits';
 import {
   effectiveTactic,
   liveMods,
   openWindow,
   planById,
+  mirrorSituation,
   planIdAt,
   promptFires,
+  actionById,
   resolveExchange,
   tickWindow,
   type ActiveWindow,
@@ -80,6 +86,8 @@ interface FighterRuntime {
   window: ActiveWindow | null;
   /** Cut level, 0..MAX_CUT_LEVEL (Loop 9.8). */
   cut: number;
+  /** M12: the equipped traits, summed once. */
+  traits: TraitEffects;
 }
 
 function emptyTape(round: number): RoundTape {
@@ -221,6 +229,10 @@ interface Bout {
   tactic: Record<Side, TacticId>;
   /** Check-boundary and event prompts so far this round; hurt prompts excluded. */
   promptsThisRound: number;
+  /** M10: side a's preparation, 0-100. */
+  prep: number;
+  /** M11: how many times side a has thrown the signature move. */
+  signatureUses: number;
 }
 
 function budgetLeft(bout: Bout): number {
@@ -232,13 +244,13 @@ function budgetLeft(bout: Bout): number {
 /** The submission finish roll's two sides (unchanged from the pre-prompt engine). */
 function subAttack(bout: Bout, attacker: Side): number {
   const atk = bout.runtime[attacker];
-  return atk.pillars.grappling * atk.cutPenalty;
+  return groundSkill(atk.fighter.attributes) * atk.cutPenalty;
 }
 
 function subDefense(bout: Bout, defender: Side): number {
   const def = bout.runtime[defender];
   return (
-    (def.pillars.grappling - weaknessPenalty(def, WEAKNESS_SUBMISSION_DEFENSE)) * (def.stamina / MAX_HEALTH)
+    (groundSkill(def.fighter.attributes) - weaknessPenalty(def, WEAKNESS_SUBMISSION_DEFENSE)) * (def.stamina / MAX_HEALTH)
   );
 }
 
@@ -302,9 +314,52 @@ function applyImmediate(bout: Bout, action: ActionDef, success: boolean): Finish
         return null;
       }
       return submissionAttempt(bout, b, rollFinish(subAttack(bout, b), subDefense(bout, a), balance.kFinish, bout.rng));
-    case 'abandon':
-    case undefined:
+    case 'counterSub':
+      // A shot answered with a choke: miss it and the shot goes through.
+      if (!success) {
+        takeTop(bout, b);
+        return null;
+      }
+      return submissionAttempt(
+        bout,
+        a,
+        rollFinish(subAttack(bout, a) + balance.promptSubBonus, subDefense(bout, b), balance.kFinish, bout.rng),
+      );
+    case 'reversal':
+      if (success) takeTop(bout, a);
+      else if (bout.position === 'standing') takeTop(bout, b);
       return null;
+    case 'abandon':
+      return null;
+    case undefined:
+      // M11: a signature strike lands the moment it succeeds.
+      return success && action.strikeOnSuccess ? applyStrike(bout, a, 'strike') : null;
+  }
+}
+
+/** M11: the signature move side a may answer this prompt with, if any. */
+function signatureReady(bout: Bout, situation: PromptSituation): string | null {
+  const id = bout.runtime.a.fighter.signature;
+  if (!id || bout.signatureUses >= balance.signatureUses) return null;
+  return actionById(id).situation === situation ? id : null;
+}
+
+/** M12: a trait that lives on one kind of contested roll also counts when that
+ *  same contest is played out as a prompt. */
+function traitPromptBonus(traits: TraitEffects, situation: PromptSituation): number {
+  switch (situation) {
+    case 'takedownYours':
+      return traits.takedown / 2;
+    case 'subYours':
+      return (traits.sub - 1) * 10;
+    case 'feetOffence':
+    case 'hurtThem':
+      return traits.striking;
+    case 'feetDefence':
+    case 'hurtYou':
+      return traits.guard / 2;
+    default:
+      return 0;
   }
 }
 
@@ -320,7 +375,16 @@ function runPrompt(bout: Bout, situation: PromptSituation, budgeted: boolean): F
   const a = bout.runtime.a;
   const b = bout.runtime.b;
 
-  const exchange = resolveExchange(situation, index, bout.plan.a, bout.plan.b, a, b, bout.inputs, bout.policy, bout.rng);
+  const signature = signatureReady(bout, situation);
+  const exchange = resolveExchange(
+    situation, index, bout.plan.a, bout.plan.b, a, b, bout.inputs, bout.policy, bout.rng,
+    {
+      bonusA: (bout.prep / 100) * balance.prepBonus + traitPromptBonus(a.traits, situation),
+      bonusB: traitPromptBonus(b.traits, mirrorSituation(situation)),
+      ...(signature ? { signature } : {}),
+    },
+  );
+  if (exchange.actionA.signature) bout.signatureUses++;
 
   bout.events.push({
     t: 'prompt',
@@ -332,6 +396,7 @@ function runPrompt(bout: Bout, situation: PromptSituation, budgeted: boolean): F
     outcome: exchange.success ? 'success' : 'fail',
     played: exchange.played,
     self: { stamina: a.stamina, hurt: a.rockedRound === bout.round, cut: a.cut },
+    ...(signature ? { signature: true as const } : {}),
   });
 
   a.window = openWindow(exchange.success ? exchange.actionA.onSuccess : exchange.actionA.onFail);
@@ -363,14 +428,17 @@ function applyStrike(bout: Bout, attacker: Side, kind: 'strike' | 'groundStrike'
 
   bumpTape(bout.tape, attacker, 'strikesLanded');
   const power = atk.fighter.attributes.power * atk.cutPenalty * powerMultiplier;
-  const damage = strikeDamage(power, balance.baseStrikeDamage);
+  const pace = paceOf(bout.tier);
+  // M12: a trait is a plain multiplier on what lands, so its card can say so.
+  const force = (strikeDamage(power, def.fighter.attributes.chin, balance) * atk.traits.power) / def.traits.chin;
+  const damage = force * pace;
   def.health = Math.max(0, def.health - damage);
   bout.events.push({ t: 'strike', by: atk.fighter.id, kind, landed: true, damage, round });
 
   // Loop 9.8: a heavy enough strike may open a cut. The draw is unconditional
   // on every qualifying strike — a cut already at the cap still draws — so the
   // stream's shape depends on damage alone, never on the cut state.
-  if (damage >= balance.cutMinDamage && bout.rng.next() < balance.cutChance && def.cut < MAX_CUT_LEVEL) {
+  if (force >= balance.cutMinDamage && bout.rng.next() < balance.cutChance * atk.traits.cutChance && def.cut < MAX_CUT_LEVEL) {
     def.cut++;
     bout.events.push({ t: 'cut', round, who: def.fighter.id, level: def.cut });
   }
@@ -409,15 +477,21 @@ function applyStrike(bout: Bout, attacker: Side, kind: 'strike' | 'groundStrike'
   // "Per landed significant strike" (§6.4) — not every landed strike is a
   // fight-threatening power shot; most just add to the tally judges see.
   // Only significant strikes roll for the finish.
-  if (bout.rng.next() < balance.significantStrikeChance) {
-    const defChin = effectiveChin(def.fighter.attributes.chin, def.health, MAX_HEALTH, def.stamina, def.cutPenalty);
-    if (rollFinish(power, defChin, balance.kFinish, bout.rng)) {
+  if (bout.rng.next() < balance.significantStrikeChance * pace) {
+    const defChin = effectiveChin(def.fighter.attributes.chin, def.health, MAX_HEALTH, def.stamina, def.cutPenalty) * def.traits.chin;
+    if (rollFinish(effectivePower(power, balance) * atk.traits.power, defChin, balance.kFinish, bout.rng)) {
       const method: FightMethod = def.health <= balance.tkoHealthThreshold ? 'TKO' : 'KO';
       bout.events.push({ t: 'finish', who: atk.fighter.id, method, round });
       return { winner: attacker, method };
     }
   }
   return null;
+}
+
+/** M12: what traits add to one side's striking roll against the other. */
+function strikingEdge(bout: Bout, side: Side): number {
+  const own = bout.runtime[side].traits;
+  return own.striking + (bout.round === 1 ? own.opening : 0) - bout.runtime[otherSide(side)].traits.guard;
 }
 
 /** Loop 9.8: what a cut costs its fighter's striking defence. */
@@ -432,11 +506,15 @@ function drainStamina(bout: Bout, side: Side): void {
   const cardio = runtime.fighter.attributes.cardio * runtime.cutPenalty;
   // Rule 6: a window's drain adds to the tactic's, and the total per-tick drain
   // never goes below zero — clinching up slows the bleed, it never refills.
+  const resting = staminaDrainPerTick(cardio, balance);
   const extra = Math.max(
-    bout.mods[side].staminaDrainBonus + (liveMods(runtime.window).drain ?? 0),
-    -staminaDrainPerTick(cardio, balance),
+    bout.mods[side].staminaDrainBonus + (liveMods(runtime.window).drain ?? 0)
+      + resting * (runtime.traits.drain - 1),
+    -resting,
   );
-  runtime.stamina = tickStamina(runtime.stamina, cardio, balance, extra);
+  // The same pace that spares the other man's chin spares these lungs.
+  const saved = (resting + extra) * (1 - paceOf(bout.tier));
+  runtime.stamina = tickStamina(runtime.stamina, cardio, balance, extra - saved);
 }
 
 function standingTick(bout: Bout): FinishOutcome | null {
@@ -459,9 +537,9 @@ function standingTick(bout: Bout): FinishOutcome | null {
     } else {
       const opp = otherSide(side);
       const success = resolvePositionChange(
-        runtime[side].pillars.grappling,
+        takedownSkill(runtime[side].fighter.attributes) + runtime[side].traits.takedown,
         runtime[side].stamina,
-        runtime[opp].pillars.grappling - weaknessPenalty(runtime[opp], WEAKNESS_TAKEDOWN_DEFENSE),
+        takedownSkill(runtime[opp].fighter.attributes) - weaknessPenalty(runtime[opp], WEAKNESS_TAKEDOWN_DEFENSE),
         runtime[opp].stamina,
         balance.k,
         bout.rng,
@@ -477,7 +555,8 @@ function standingTick(bout: Bout): FinishOutcome | null {
   for (const side of ['a', 'b'] as Side[]) {
     const opp = otherSide(side);
     const landed = resolveStrike(
-      runtime[side].pillars.striking + bout.mods[side].ownStrikingDelta + (liveMods(runtime[side].window).ownStriking ?? 0),
+      runtime[side].pillars.striking + bout.mods[side].ownStrikingDelta + (liveMods(runtime[side].window).ownStriking ?? 0)
+        + strikingEdge(bout, side),
       runtime[side].stamina,
       runtime[opp].pillars.striking +
         bout.mods[opp].opponentStrikingDelta -
@@ -501,11 +580,12 @@ function groundTick(bout: Bout, dominant: Side): FinishOutcome | null {
   const defender = otherSide(dominant);
   bumpTape(bout.tape, dominant, 'controlTime');
 
-  // Rule 6: the bottom man's `escape` against the top man's `control`.
+  // Rule 6: the bottom man's `escape` against the top man's `control`. The
+  // bottom starts behind by `groundHold`: being there is already losing.
   const escaped = resolvePositionChange(
-    runtime[defender].pillars.grappling + (liveMods(runtime[defender].window).escape ?? 0),
+    groundSkill(runtime[defender].fighter.attributes) + (liveMods(runtime[defender].window).escape ?? 0) - balance.groundHold,
     runtime[defender].stamina,
-    runtime[dominant].pillars.grappling + (liveMods(runtime[dominant].window).control ?? 0),
+    groundSkill(runtime[dominant].fighter.attributes) + (liveMods(runtime[dominant].window).control ?? 0),
     runtime[dominant].stamina,
     balance.k,
     bout.rng,
@@ -516,7 +596,7 @@ function groundTick(bout: Bout, dominant: Side): FinishOutcome | null {
     return null;
   }
 
-  if (bout.rng.next() < balance.submissionAttemptChance) {
+  if (bout.rng.next() < balance.submissionAttemptChance * paceOf(bout.tier) * runtime[dominant].traits.sub) {
     // Rule 3: with budget left the attempt becomes a prompt.
     if (budgetLeft(bout) > 0) return runPrompt(bout, dominant === PLAYER_SIDE ? 'subYours' : 'subTheirs', true);
     return submissionAttempt(
@@ -536,7 +616,8 @@ function groundTick(bout: Bout, dominant: Side): FinishOutcome | null {
   const landed = resolveStrike(
     runtime[dominant].pillars.striking +
       bout.mods[dominant].ownStrikingDelta +
-      (liveMods(runtime[dominant].window).groundStriking ?? 0),
+      (liveMods(runtime[dominant].window).groundStriking ?? 0) +
+      strikingEdge(bout, dominant),
     runtime[dominant].stamina,
     (runtime[defender].pillars.striking +
       bout.mods[defender].opponentStrikingDelta -
@@ -558,12 +639,15 @@ function newRuntime(fighter: Fighter, tactics: Tactics): FighterRuntime {
     fighter,
     pillars: computePillars(fighter.attributes),
     cutPenalty: resolveCutPenalty(tactics[fighter.id]?.cutQuality ?? 'clean', balance),
-    stamina: MAX_HEALTH,
+    // M10: a worn fighter starts short of fresh. Generated opponents and lab
+    // fixtures carry full condition, so this only ever costs the player.
+    stamina: MAX_HEALTH - (MAX_HEALTH - fighter.condition.health) * balance.freshnessWeight,
     health: MAX_HEALTH,
     rocked: false,
     rockedRound: null,
     window: null,
     cut: 0,
+    traits: traitEffects(fighter),
   };
 }
 
@@ -597,6 +681,8 @@ export function simulateFight(
     mods: { a: tacticModifiersFor('balanced'), b: tacticModifiersFor('balanced') },
     tactic: { a: 'balanced', b: 'balanced' },
     promptsThisRound: 0,
+    prep: Math.max(0, Math.min(100, options.prep ?? 0)),
+    signatureUses: 0,
   };
   const { runtime, events } = bout;
   const tapes: RoundTape[] = [];

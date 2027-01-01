@@ -47,6 +47,12 @@ export interface FightRecord {
   noContests: number;
 }
 
+/** Palette indices (ui/portrait/palette). Cosmetic: the engine never reads it. */
+export interface Gear {
+  shorts: number;
+  gloves: number;
+}
+
 export interface Fighter {
   id: string;
   name: string;
@@ -72,6 +78,14 @@ export interface Fighter {
     health: number; // 0..100 long-term wear, distinct from in-fight health
     injuries: Injury[];
   };
+  /**
+   * M11 identity. Optional so a fighter built before M11 (an old save, a lab
+   * fixture) is still a fighter: absent means no signature and default gear.
+   * `signature` is the id of an ActionDef that carries a `signature` list.
+   */
+  signature?: string | null;
+  gear?: Gear;
+  walkout?: string;
 }
 
 // Output of the amateur wrapper. Intentionally small — everything else in the
@@ -91,8 +105,11 @@ export type TacticId = 'pressPace' | 'shootTakedowns' | 'protectLead' | 'headhun
 export type PromptSituation = 'feetOffence' | 'feetDefence' | 'takedownTheirs' | 'takedownYours'
   | 'groundTop' | 'groundBottom' | 'subTheirs' | 'subYours' | 'hurtYou' | 'hurtThem';
 export type Gesture = 'tap' | 'swipe' | 'hold' | 'mash' | 'none';
-export type GamePlanId = 'groundEarly' | 'distance' | 'pressure' | 'counter';
-export type Immediate = 'takedown' | 'defendTakedown' | 'escape' | 'sub' | 'defendSub' | 'abandon';
+export type GamePlanId = 'groundEarly' | 'distance' | 'pressure' | 'counter' | 'wall' | 'hunt';
+export type Immediate = 'takedown' | 'defendTakedown' | 'escape' | 'sub' | 'defendSub' | 'abandon'
+  // M11: signature moves. `counterSub` answers a shot with a choke (fail: taken
+  // down); `reversal` ends on top (fail from standing: taken down).
+  | 'counterSub' | 'reversal';
 /** Window modifiers; every field belongs to the acting side. */
 export interface WindowMods {
   ticks: number;
@@ -114,6 +131,9 @@ export interface ActionDef {
   immediate?: Immediate;
   strikeOnSuccess?: true;
   standOnSuccess?: true;
+  /** M11: a signature move, and the styles that can pick it. Only its owner is
+   *  offered it, at most `balance.signatureUses` times a fight. */
+  signature?: string[];
   onSuccess: WindowMods;
   onFail: WindowMods;
 }
@@ -122,6 +142,10 @@ export interface GamePlan {
   tactics: TacticId[]; // per round; the last entry repeats
   defaults: Record<PromptSituation, string>;
   fitsArchetypes: string[];
+  /** M10: prep (0-100) the plan needs before it can be picked. */
+  prep?: number;
+  /** M10: points on the exchange roll in the situations the plan was built for. */
+  bonus?: { situations: PromptSituation[]; points: number };
 }
 
 // Fight-week cut quality (weightcut.ts resolves this into a cutPenalty).
@@ -175,6 +199,9 @@ export interface FightOptions {
    *  round without an entry follows the automatic rule (level >=
    *  balance.cutWorkAutoLevel). */
   cutWork?: Record<number, boolean>;
+  /** M10: side a's preparation for this opponent, 0-100. Adds to every prompt
+   *  roll (balance.prepBonus at 100) and feeds the gesture windows. */
+  prep?: number;
 }
 
 export type FightEvent =
@@ -200,6 +227,8 @@ export type FightEvent =
       outcome: 'success' | 'fail';
       played: boolean;
       self: { stamina: number; hurt: boolean; cut: number };
+      /** M11: present when side a's signature move can answer this prompt. */
+      signature?: true;
     }
   // Loop 9.8. A landed strike opened (or worsened) a cut on `who`; level is the
   // cut's new level, 1..3.
@@ -236,6 +265,10 @@ export type FightMethod = 'KO' | 'TKO' | 'SUB' | 'UD' | 'SD' | 'MD' | 'DRAW';
 
 // Compact, persistable fight outcome. The full event log is discarded after
 // playback (DESIGN.md Appendix B) — this is what actually gets saved.
+/** M12: why a fight was made. */
+export type FightStakes = 'regular' | 'title' | 'defence' | 'rematch' | 'trilogy';
+export type TitleOutcome = 'won' | 'lost' | 'defended' | 'missed';
+
 export interface FightSummary {
   seed: string;
   fighterAId: string;
@@ -272,6 +305,12 @@ export interface FightSummary {
   opponentNickname: string | null;
   /** The narration line that fired at the bout's highest-salience beat. */
   headline: string;
+  /** M12: what the bout was for. Absent on fights filed before M12. */
+  stakes?: FightStakes;
+  /** M12: what happened to the belt, seen from the player's side. */
+  title?: TitleOutcome;
+  /** M13: the division it was fought in. */
+  division?: string;
 }
 
 // simulateFight's return value — the engine's public output (DESIGN.md §4.4).

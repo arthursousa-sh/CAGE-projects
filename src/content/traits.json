@@ -1,0 +1,59 @@
+[
+  {
+    "id": "oneShotPower",
+    "attribute": "power",
+    "effects": {
+      "power": 1.15
+    }
+  },
+  {
+    "id": "surgeon",
+    "attribute": "technique",
+    "effects": {
+      "striking": 3,
+      "cutChance": 2
+    }
+  },
+  {
+    "id": "blitzStarter",
+    "attribute": "speed",
+    "effects": {
+      "opening": 8
+    }
+  },
+  {
+    "id": "takedownMachine",
+    "attribute": "wrestling",
+    "effects": {
+      "takedown": 18
+    }
+  },
+  {
+    "id": "submissionWizard",
+    "attribute": "groundControl",
+    "effects": {
+      "sub": 2
+    }
+  },
+  {
+    "id": "graniteChin",
+    "attribute": "chin",
+    "effects": {
+      "chin": 1.25
+    }
+  },
+  {
+    "id": "cardioMachine",
+    "attribute": "cardio",
+    "effects": {
+      "drain": 0.95
+    }
+  },
+  {
+    "id": "ringGeneral",
+    "attribute": "fightIQ",
+    "effects": {
+      "guard": 3
+    }
+  }
+]

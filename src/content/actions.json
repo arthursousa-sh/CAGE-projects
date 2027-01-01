@@ -396,5 +396,238 @@
     "onFail": {
       "ticks": 8
     }
+  },
+  {
+    "id": "sigCross",
+    "situation": "feetOffence",
+    "gesture": "hold",
+    "pillar": "striking",
+    "base": 0,
+    "strikeOnSuccess": true,
+    "signature": [
+      "striker"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": 8,
+      "power": 1.6
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -8
+    }
+  },
+  {
+    "id": "sigCheckHook",
+    "situation": "feetDefence",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": 2,
+    "strikeOnSuccess": true,
+    "signature": [
+      "striker"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 8,
+      "ownStriking": 6,
+      "power": 1.3
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -8
+    }
+  },
+  {
+    "id": "sigHighKick",
+    "situation": "hurtThem",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": 0,
+    "strikeOnSuccess": true,
+    "signature": [
+      "striker"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": 10,
+      "power": 1.7
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -8
+    }
+  },
+  {
+    "id": "sigBlast",
+    "situation": "feetOffence",
+    "gesture": "mash",
+    "pillar": "grappling",
+    "base": 6,
+    "immediate": "takedown",
+    "signature": [
+      "wrestler"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "control": 10
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.15
+    }
+  },
+  {
+    "id": "sigRide",
+    "situation": "groundTop",
+    "gesture": "tap",
+    "pillar": "grappling",
+    "base": 6,
+    "signature": [
+      "wrestler"
+    ],
+    "onSuccess": {
+      "ticks": 16,
+      "control": 12,
+      "groundStriking": 4
+    },
+    "onFail": {
+      "ticks": 8,
+      "control": -4
+    }
+  },
+  {
+    "id": "sigWall",
+    "situation": "takedownTheirs",
+    "gesture": "swipe",
+    "pillar": "grappling",
+    "base": 4,
+    "immediate": "reversal",
+    "signature": [
+      "wrestler"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "control": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.1
+    }
+  },
+  {
+    "id": "sigGuillotine",
+    "situation": "takedownTheirs",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": 4,
+    "immediate": "counterSub",
+    "signature": [
+      "grappler"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 6
+    },
+    "onFail": {
+      "ticks": 8,
+      "escape": -4
+    }
+  },
+  {
+    "id": "sigTriangle",
+    "situation": "groundBottom",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": -2,
+    "immediate": "sub",
+    "signature": [
+      "grappler"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 6
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -4
+    }
+  },
+  {
+    "id": "sigSweep",
+    "situation": "groundBottom",
+    "gesture": "mash",
+    "pillar": "grappling",
+    "base": 4,
+    "immediate": "reversal",
+    "signature": [
+      "grappler"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "control": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.1
+    }
+  },
+  {
+    "id": "sigElbow",
+    "situation": "feetDefence",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": 0,
+    "strikeOnSuccess": true,
+    "signature": [
+      "allrounder"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": 8,
+      "power": 1.35
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -6
+    }
+  },
+  {
+    "id": "sigLevelChange",
+    "situation": "feetOffence",
+    "gesture": "swipe",
+    "pillar": "grappling",
+    "base": 4,
+    "immediate": "takedown",
+    "signature": [
+      "allrounder"
+    ],
+    "onSuccess": {
+      "ticks": 8,
+      "groundStriking": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.1
+    }
+  },
+  {
+    "id": "sigLastStand",
+    "situation": "hurtYou",
+    "gesture": "hold",
+    "pillar": "durability",
+    "base": 4,
+    "signature": [
+      "allrounder"
+    ],
+    "onSuccess": {
+      "ticks": 16,
+      "ownDefence": 12,
+      "ownStriking": 8
+    },
+    "onFail": {
+      "ticks": 16,
+      "ownDefence": -6
+    }
   }
 ]

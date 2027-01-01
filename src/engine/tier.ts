@@ -12,6 +12,15 @@ export function roundsFor(tier: FightTier): number {
   return balance.tiers[tier].promptsPerRound.length;
 }
 
+/**
+ * M12: how hard a fight of this length is fought. Nobody throws a five-round
+ * fight at a three-round rate: without this, every title fight ended long
+ * before the judges were needed.
+ */
+export function paceOf(tier: FightTier): number {
+  return balance.tiers[tier].pace;
+}
+
 /** In-fight prompts offered in a 1-based round; 0 past the last round. */
 export function promptBudget(tier: FightTier, round: number): number {
   return balance.tiers[tier].promptsPerRound[round - 1] ?? 0;
