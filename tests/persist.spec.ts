@@ -4,6 +4,7 @@ import { initialCareerState, type CareerState } from '../src/state/store';
 import { isChampion } from '../src/career/divisions';
 import { nextStep } from '../src/career/next';
 import { slateFor } from '../src/career/offers';
+import { nameProblem, signaturesFor } from '../src/career/persona';
 import type { Fighter } from '../src/engine/types';
 import { inBout, prospect } from './support/autoplay';
 
@@ -219,6 +220,20 @@ describe('older saves migrate instead of being discarded', () => {
     expect(loaded.status).toBe('loaded');
     expect(loaded.career.activeBout).toBeNull();
     expect(loaded.career.purse).toBe(fixtureCareer.purse);
+  });
+
+  it.each([[10, 'Your Fighter'], [11, 'Seu lutador']] as const)('the placeholder a version-%i career was called becomes somebody', (version, name) => {
+    const old = { ...fixtureFighter, name, nickname: 'Two-Round Metronome', archetype: 'wrestler' };
+    const player = load(version, m9({ player: old })).career.player!;
+    expect(player.name).not.toBe(name);
+    expect(nameProblem(player.name, 'name')).toBeNull();
+    expect(player.nickname).not.toBe('Two-Round Metronome');
+    expect(signaturesFor(player.archetype).map(({ id }) => id)).toContain(player.signature);
+    expect(player.gear).toBeDefined();
+    expect(load(version, m9({ player: old })).career.player).toEqual(player);
+    // He is the same fighter, and a name somebody chose is never touched.
+    expect(player.attributes).toEqual(fixtureFighter.attributes);
+    expect(load(version, m9({ player: { ...old, name: 'Zé Ninguém' } })).career.player!.name).toBe('Zé Ninguém');
   });
 
   it('#1 used to mean champion, so a version-11 #1 is one', () => {

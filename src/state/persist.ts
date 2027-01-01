@@ -2,6 +2,8 @@
 // convenience, never a hard dependency: a corrupt or missing save must fall
 // back to a clean restart, never throw.
 
+import { autoPersona, isStyle } from '../career/persona';
+import type { Fighter } from '../engine/types';
 import { CareerStateSchema } from './schema';
 import { initialCareerState, type CareerState } from './store';
 
@@ -53,16 +55,28 @@ const SAVE_VERSION = 12;
 
 type RawCareer = Record<string, unknown>;
 
+/** What every fighter was called before version 12, in each language. */
+const PLACEHOLDERS = ['Your Fighter', 'Seu lutador'];
+
+/** Nobody could be named before, or had a move of his own. His seed gives him
+ *  both, the way it does for a fighter dealt at random. */
+function asSomebody(player: Fighter, seed: string): Fighter {
+  const style = isStyle(player.archetype) ? player.archetype : 'allrounder';
+  const { name, nickname, signature, gear, walkout } = autoPersona(seed, style, player.nationality);
+  return { signature, gear, walkout, ...player, ...(PLACEHOLDERS.includes(player.name) ? { name, nickname } : {}) };
+}
+
 /** One step per version, from the version named to the next one up. */
 const MIGRATIONS: Record<number, (career: RawCareer) => RawCareer> = {
   10: (career) => ({ ...career, activeBout: null }),
   // A v11 bout has no booking, so nobody can say what was signed for it. The
   // division is the one he was already in, and #1 used to mean champion.
   11: (career) => {
-    const player = career.player as { weightClass?: string } | null | undefined;
+    const player = career.player as Fighter | null | undefined;
     const division = player?.weightClass ?? 'lightweight';
     return {
       ...career,
+      ...(player ? { player: asSomebody(player, String(career.seed)) } : {}),
       activeBout: null,
       homeDivision: division,
       ...(career.ranking === 1

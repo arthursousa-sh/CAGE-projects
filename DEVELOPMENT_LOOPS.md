@@ -1501,9 +1501,20 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 
 ---
 
+## Milestones M10 to M16 — how they were built
+
+The user asked for everything left in the design at once, to review it a single time as somebody meeting the game. So the seven milestones were built on one branch (`revamp-m10-m16`) and there is one gate instead of seven:
+
+- **No design pass was approved.** Loops 10.0 to 16.0 ask for mockups and numbers the user signs off. They became rulings instead. Every one is in `docs/superpowers/reviews/2027-01-01-m10-m16-rulings.md` with what it costs if wrong.
+- **Each milestone below ends with what its gate measured**, against the spec's exit list. What only a person can check is marked **open**, and is collected at M16.
+- **How the result works** is described once, in `DESIGN.md` §17. It supersedes older sections where they disagree.
+- **The browser gate is new.** `npm run play` plays the built game (`.claude/skills/run-cage/driver.mjs`) and runs in CI on every push: a whole short career by thumb, the first fight by keyboard alone, a career under reduced motion with larger text, reloads at a decision, every screen at 768 and 1280, and axe on all of them.
+
+---
+
 ## Milestone M10 — Camp
 
-*Spec §6, M10. Refined, and given its task plan, at Loop 10.0.*
+*Spec §6, M10.*
 
 - **10.0 Design pass** — session-card mockups at 360px; numbers for slots, gains, short-notice pay and injury rates; budgets.
 - **10.1 Dated offers** — offers carry weeks-out (2–8); short notice (≤ 3 weeks) pays more purse and hype; a booked fight counts down; declining costs hype. *Verify:* offer and countdown tests; the driver books a dated fight.
@@ -1516,9 +1527,20 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **10.8 The first camp teaches itself** — one-time tips.
 - **10.9 M10 gate** — the spec's M10 exit list.
 
+**Outcome.**
+
+| Exit item | Result |
+|---|---|
+| Camps played by touch and by keyboard | pass (`npm run play`, runs `touch` and `keys`) |
+| Every card moves exactly what it prints | pass (`tests/camp.spec.ts`) |
+| Training can target a weakness | every attribute has a card; chin is the slowest (0.5 a session against 0.7 to 1.5) |
+| Preparation unlocks plans | *Muralha* at 40, *Caça* at 70 (`tests/plans.spec.ts`) |
+| Sparring injuries stay in band | 4% for a fresh fighter, 13% at condition 40, measured over 1500 weeks each |
+| Pending pt-BR list | empty, for M11 and M13 too |
+
 ## Milestone M11 — Your fighter
 
-*Spec §6, M11. Refined at Loop 11.0.*
+*Spec §6, M11.*
 
 - **11.0 Design pass** — mockups of the identity steps in character creation; the signature-move list; the save bump.
 - **11.1 The identity model** — name, nickname, nationality, stance, style, signature, gear and walkout on the fighter and career; schema and `SAVE_VERSION`.
@@ -1530,9 +1552,17 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **11.7 pt-BR amateur moments and the reveal** — `amateur.json` leaves `pending.json`.
 - **11.8 M11 gate** — a custom fighter's name, nickname and signature appear in commentary, the ledger, the card and the share text.
 
+**Outcome.**
+
+| Exit item | Result |
+|---|---|
+| Name, nickname and signature in commentary, ledger, card and share text | pass (`tests/persona.spec.ts`) |
+| Daily stats identical whatever is edited | pass: only name, nickname, gear and entrance can change |
+| Real fighters' nicknames refused | pass: 61 monikers and 19 marks, compared without accents or articles, plus 32 insults |
+
 ## Milestone M12 — Career arc I
 
-*Spec §6, M12. Refined at Loop 12.0.*
+*Spec §6, M12.*
 
 - **12.0 Design pass** — fight counts for the short, standard and long lengths (about 20, 40 and 75 minutes), derived from the pace measured in M9–M11; title rules.
 - **12.1 Career length** — chosen on `#/new`; the ladder's pace scales; the daily always uses the short length.
@@ -1543,9 +1573,20 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **12.6 Traits** — DESIGN.md §4.2: unlocked at 85 in an attribute, at most two equipped, documented engine modifiers, tied to the signature; equipped from the hub. *Verify:* the lab gates hold with traits.
 - **12.7 M12 gate** — each career length lands in its time band; a short career can reach a title.
 
+**Outcome.**
+
+| Exit item | Result |
+|---|---|
+| Each length lands in its time band | @@TEMPO@@ |
+| A title shot inside a short career | pass: of its 8 fights, entering the ranking, climbing it and taking the belt need 5 wins |
+| A rematch in a seeded career | pass, and never a fourth meeting except for a belt (`tests/arc.spec.ts`) |
+| Traits pass the lab gates | pass: each helps its owner in an even fight, and none by much |
+
+How often a first-time player gets there, over 300 careers a length, on automatic gestures and then on ordinary ones: 60-67% of fights won, and a belt at least once in 23-24% of short careers, 39-49% of standard ones and 56-63% of long ones.
+
 ## Milestone M13 — Career arc II
 
-*Spec §6, M13. Refined at Loop 13.0 (which may split this milestone in two).*
+*Spec §6, M13.*
 
 - **13.0 Design pass** — division weights (starting at 66, 70, 77 and 84 kg), prices, story chains.
 - **13.1 Divisions** — four men's divisions, each with its own seeded ladder and belt; the starting division comes from the fighter's build.
@@ -1556,9 +1597,17 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **13.6 pt-BR content** for all of the above.
 - **13.7 M13 gate** — lab gates in every division; every story chain reachable.
 
+**Outcome.**
+
+| Exit item | Result |
+|---|---|
+| Lab gates in every division | pass: the engine never reads the division (`tests/arc.spec.ts`), so the gates are the same four times |
+| Each spending option changes outcomes | pass: coach, physio, nutritionist and partners, two levels each, each measured |
+| Every story chain reachable | pass: 4 stories of 3 chapters, in order, with time between them |
+
 ## Milestone M14 — Motion and sound
 
-*Spec §6, M14. Refined at Loop 14.0.*
+*Spec §6, M14.*
 
 - **14.0 Design pass** — motion spec; sound sources (synthesized in code, or licence-clean CC0 recordings, listed).
 - **14.1 Fight impacts** — shake, flashes, recoil, knockdowns.
@@ -1569,9 +1618,17 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **14.6 The sound set** — effects and crowd.
 - **14.7 M14 gate** — frame time on a throttled phone profile; reduced motion removes all decorative motion; mute persists.
 
+**Outcome.**
+
+| Exit item | Result |
+|---|---|
+| Frame time on a throttled phone profile | with the CPU slowed 4 times, 95% of a title fight's frames take 17ms and 99% take 33ms; the longest stall is the entrance, 283ms once |
+| Reduced motion removes all decorative motion | pass: no animation or transition runs on any screen of a whole career (run `calm`) |
+| Mute persists | pass: sound is off after a reload (run `calm`) |
+
 ## Milestone M15 — Portraits
 
-*Spec §6, M15. Refined at Loop 15.0.*
+*Spec §6, M15.*
 
 - **15.0 Design pass** — style mockups chosen by the user; render-cost budget for phones.
 - **15.1 The portrait model** — upper body; new parts; a face-code migration.
@@ -1583,9 +1640,17 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **15.7 The portrait editor**, updated.
 - **15.8 M15 gate** — render cost within budget; every reaction and damage state reachable.
 
+**Outcome.**
+
+| Exit item | Result |
+|---|---|
+| Render cost | a ladder of 16 portraits is 850 nodes and a 25-fight card 1,410; opening a screen under a 4x slowdown blocks for 91ms at worst |
+| Same code and state, same portrait | pass (`tests/portrait.spec.ts`) |
+| Every reaction and every level of damage reachable | pass: eight expressions, four levels of cut, swelling, sweat and blood, all drawn differently |
+
 ## Milestone M16 — Launch
 
-*Spec §6, M16. Refined at Loop 16.0.*
+*Spec §6, M16.*
 
 - **16.0 Design pass** — launch checklist.
 - **16.1 Names** — the game and promotion names chosen; trademark search (INPI plus a basic international check).
@@ -1595,6 +1660,19 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 - **16.5 Device gate** — a real mid-range Android phone and an iPhone: performance, axe, keyboard, reduced motion, 360px.
 - **16.6 Final budgets and release notes.**
 - **16.7 Launch.**
+
+**Outcome (everything a machine can check is green; what is left needs a person, so M16 is not closed).**
+
+| Exit item | Result |
+|---|---|
+| Names, and a trademark search | **open** — the user's decision; a first look is at the end of the rulings file |
+| No English reaches the player | pass: `pending.json` is empty and raw text in JSX fails a test; `#/lab` and `#/kit` are developer screens |
+| A stranger's first run, start to retirement | played by script at 360px on every path; **open** for a real stranger |
+| Saves migrate | pass: versions 10 and 11 load into 12 (`tests/persist.spec.ts`) |
+| Real Android and iPhone | **open** |
+| Native-speaker review | **open** — one pass was made over every string, by the author |
+| Budgets and release notes | 7 of 7 (`DESIGN.md` §17.9); `RELEASE_NOTES.md` |
+| Launch | **open** — merging to `master` publishes the site, and the merge is the user's |
 
 ---
 

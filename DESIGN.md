@@ -1,10 +1,10 @@
 # Project Design Document — MMA Career RPG (working title: *CAGE*)
 
 > **Audience:** developer AI agents working inside an IDE.
-> **Status:** design spec, pre-implementation.
+> **Status:** built, through M16. Sections 1 to 16 are the design in the order it was written, with its history. **§17 is the game as it stands**: read it first, and where an older section disagrees with it, §17 wins.
 > **Read this first.** This document is the single source of truth for architecture, mechanics, and scope. When a decision here conflicts with your instinct, follow this document or raise the conflict explicitly. Do not add features not described here without flagging them as out of scope.
 
-> **Revamp note (Loop 9.0).** The M9-to-M16 revamp is specified in `docs/superpowers/specs/2026-12-04-cage-revamp-design.md`. Where it and this document disagree, the spec wins; §4 of the spec lists what changed. Pillars 3 and 6 and sections 7, 12 and 15.9 carry a pointer below.
+> **Revamp note.** The M9-to-M16 revamp was specified in `docs/superpowers/specs/2026-12-04-cage-revamp-design.md` and decided in detail in the two rulings files under `docs/superpowers/reviews/`. §17 is its result.
 
 ---
 
@@ -630,7 +630,7 @@ This removes the ability to over-allocate. That costs nothing: `clampAllocation`
 
 ### 15.9 Budgets (enforce in CI)
 
-*Amended by the revamp — see the spec, §4. M9's ceilings are set in `scripts/check-budgets.mjs`: CSS 40KB raw / 10KB gzip, fonts 60KB, JS delta 60KB since M8, narration chunk 24KB gzip, total transfer 220KB gzip, raster 200KB (favicon excepted). The table and notes below are the M6–M8 record.*
+*The live ceilings are in §17.9 and in `scripts/check-budgets.mjs`. The table and notes below are the M6–M8 record.*
 
 | Budget | Ceiling |
 |---|---|
@@ -1146,6 +1146,105 @@ If the initial budget still binds, the levers in order: drop Archivo Condensed a
 | §2 content frozen at boot | Narration loads lazily | CI validates every pool at build time; runtime failure degrades to the tape, never crashes (§16.6) |
 | §2 event logs discarded | The ledger keeps something per fight | Four scalar fields on `FightSummary`, ~120 bytes. No log, no beats, no `WearLayers` persisted |
 | §2 one store | Four new screens | All slices of the existing store. No per-screen stores |
+
+---
+
+## 17. The game as it stands (M9 to M16)
+
+What a career is now, and the rules behind it. Numbers are in `content/balance.json`; the ones here are the ones worth knowing by heart.
+
+### 17.1 What it replaced
+
+| Older section | Now |
+|---|---|
+| §6.7, §7: player moments, one mechanic | Decisions carried out by four gestures (M9) |
+| §8.1: ten points of energy split by sliders | Five session cards a week, towards a dated fight (§17.3) |
+| §8.4: six offers, and a fixed climb | Three offers with dates, plus a rematch or a title shot (§17.4) |
+| §12: one weight class | Four divisions, each with its own ladder and belt (§17.5) |
+| §15.4: a portrait assembled from a stack of parts | One drawing function, from a code and a state (§17.7) |
+| §15.6: scene plates behind key screens | Only in the gallery (`#/kit`) |
+| §15.8: `Meter`, `BudgetSplit`, `FighterIdentity`, `StatRadar` | `Bar`, the week plan, `OfferCard` and `Person`, plain bars |
+| §16.9: English content | pt-BR only; nothing is pending |
+
+### 17.2 What comes next
+
+`nextStep(career)` (`career/next.ts`) is the only place that decides what a player should do now: go back to an open fight, read the final card, answer somebody, walk out, train, heal, or choose a fight. The button fixed to the bottom of the title, the hub, the week report, the life screen and the aftermath all ask it. No screen decides this by itself, so none can send a player to a dead end.
+
+```
+offer (a date, 2 to 8 weeks out)
+  ↓
+camp weeks: five cards each, sometimes somebody at the door
+  ↓
+fight week: the scale, and what the camp unlocked
+  ↓
+fight night: plan, decisions and gestures, corner
+  ↓
+aftermath: money, ranking, damage, belts, rivals ──→ offer
+  ↓
+after 8, 15 or 25 fights, or when the body gives out: the card
+```
+
+### 17.3 Camp
+
+- **Ten cards, five slots a week.** Striking, wrestling, jiu-jitsu, strength, roadwork and film each raise one or two attributes by what the card prints. Sparring, rest, weight and life do the rest. The coach can fill the week.
+- **What a card is worth** is its base, times the quality of the room (gym, partners and how the player treats them), times the gym's speciality, times the career length's rate (0.75, 0.45 or 0.3), and it shrinks above 80.
+- **Hard sparring** is played: four gestures, which make the rest of the week worth between 1.0 and 1.3 of itself. It can hurt (4% fresh, 13% at condition 40) and then needs two weeks off.
+- **Preparation** (0 to 100) comes from film and sparring while a fight is booked. It adds up to 5 to every decision's roll, widens the gestures this opponent's real habits lead to by up to 25%, and unlocks *Muralha* at 40 and *Caça* at 70.
+- **Weight** must reach 50 before fight week (more one division down, less one up); short of it the fighter enters weaker and with less wind.
+
+### 17.4 Offers, ranking and rivals
+
+- A slate has a safe, an even and a bold opponent by ranking. Two or three weeks' notice pays 30% more. Every card says who is favoured, from the average of the eight attributes.
+- Beating a better-ranked man takes his place; beating anybody else is worth one rung. Losing to a better man costs one rung, and to a lesser one three.
+- Somebody who beat or drew with the player comes back: a rematch, then a trilogy. Meetings are counted over the whole career and there is no fourth, except for a belt.
+
+### 17.5 The career
+
+- **Lengths:** 8, 15 or 25 fights, moving 5, 3 or 2 rungs a win. The daily is always short.
+- **Belts:** #1 earns five rounds for the belt. A champion only gets challengers, as strong as the man he took it from and 1.5 better with each defence. Whoever takes the belt keeps it until he is beaten for it.
+- **Divisions:** featherweight (66kg) to middleweight (84kg). The build decides the first one. Changing keeps the belt left behind, so two at once are possible.
+- **Traits:** one per attribute, earned at 85, two in use.
+- **Money** buys two levels each of a corner assistant, a physio, a nutritionist and sparring partners. Two sponsors at a time, each paying for its own condition.
+- **People:** the coach, a veteran and a rookie answer results, and with the family they carry four stories of three chapters inside the weekly events.
+
+### 17.6 The engine, where it moved
+
+- **Damage** follows `pivot * (power / pivot) ^ 0.5` instead of a straight line. Against that, every ten points of chin above 70 take 5% off, and every ten below add 5%.
+- **The ground:** wrestling decides who goes down, ground control who stays there. The man underneath starts 5 behind.
+- **Decisions** roll with the gesture's performance times 34, plus preparation, plus traits. Between equals, perfect gestures win 56 to 71% and the worst possible ones 36 to 38%. Against somebody 15 better, perfect gestures win 13% at most. Attributes lead, and hands tilt.
+- **Signature moves:** twelve, three a style, two uses a fight.
+- **A worn fighter** starts with less wind. **Five rounds** are fought at half pace.
+- Everything in §1.1, §5 and Appendix B still holds: pure, seeded, replayed from recorded inputs.
+
+### 17.7 People
+
+`ui/portrait/draw.ts` draws a whole fighter as SVG text from three things: the twelve-character face code (unchanged since M7, so every saved face is still the same man), the gear, and a state. The state comes from the same numbers the bars show: expression, swelling, cuts, sweat, and the years. It is pure, and a test proves that no two variants draw alike. People who are not fighting wear shirts.
+
+### 17.8 Motion and sound
+
+- Motion runs on `transform` and `opacity` only. `[data-rm]`, set from the system or from Settings, removes all of it except the marker of a timing gesture, which is the gesture.
+- `fight/impact.ts` turns the events behind one line of commentary into one reaction: who recoils, whether the picture shakes, which word is shouted. Sound and picture read the same answer.
+- Every sound is synthesised when it plays (`ui/sound/synth.ts`). No audio context exists before the first tap, or at all when sound is off.
+- Fight night ignores taps for 0.45s after the screen changes under the thumb.
+
+### 17.9 Budgets and the browser gate
+
+| Budget | Ceiling | Measured at M16 |
+|---|---|---|
+| First download, compressed | 220KB | 180KB |
+| JavaScript on the first page, raw, since M9 | 104KB | 96KB |
+| Style sheets, raw / compressed | 56KB / 14KB | 52KB / 12.8KB |
+| Commentary, compressed, loaded for the first fight | 24KB | 20.7KB |
+| Fonts | 60KB | 39.9KB |
+| Raster images | 200KB | none |
+| Inline drawings, the heaviest fighter included | 24KB | under it (`tests/sprite.spec.ts`) |
+| Nodes on the busiest screen | 1,500 | 1,413, a 25-fight card |
+
+`npm run play` is the other gate. It plays the built game in a browser and fails on a console error, anything wider than the screen, a serious accessibility violation, motion under reduced motion, or a decision lost or asked twice after a reload. CI runs it on every push and keeps its screenshots.
+
+### 17.10 Saves
+
+Version 12. From here on a save migrates: a new field gets a default in `CareerStateSchema`, and what a default cannot express gets a step in `state/persist.ts`. Versions 10 and 11 load; anything older starts over and says so.
 
 ---
 
