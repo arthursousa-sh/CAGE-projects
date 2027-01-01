@@ -80,11 +80,13 @@ export function Walkout({ fighterA, fighterB, billing, rounds, wear, onDone }: W
       at(TIMING.done, finish),
     ];
     window.addEventListener('keydown', finish);
-    window.addEventListener('pointerdown', finish);
+    // On the click and not the press: whatever replaces this while the finger is
+    // still down would be what gets clicked.
+    window.addEventListener('click', finish);
     return () => {
       for (const id of timers.current) window.clearTimeout(id);
       window.removeEventListener('keydown', finish);
-      window.removeEventListener('pointerdown', finish);
+      window.removeEventListener('click', finish);
     };
     // Once per mount, which is once per fight: never re-subscribes on props.
   }, []);

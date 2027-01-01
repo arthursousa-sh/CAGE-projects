@@ -26,6 +26,12 @@ export interface GestureState {
 /** A tap or hold nobody answers times out after this many periods / charges. */
 const IDLE_CYCLES = 3;
 
+/** A double tap on the card that chose the action leaves its second tap on the
+ *  pad. It is not the gesture: no zone opens this early (gestures.spec). */
+export const PAD_SETTLE_MS = 250;
+/** Shorter than this is a tap, not a hold. */
+const BRUSH_MS = 150;
+
 export function initialGesture(): GestureState {
   return { phase: 'armed', startedAt: 0, pausedAt: null, pausedMs: 0, taps: 0, downAt: null, result: null };
 }
@@ -89,7 +95,7 @@ export function stepGesture(spec: GestureSpec, state: GestureState, event: Gestu
   const isPress = event.type === 'down' || (event.type === 'press' && !event.repeat);
   switch (spec.gesture) {
     case 'tap': {
-      if (!isPress) return state;
+      if (!isPress || elapsed < PAD_SETTLE_MS) return state;
       const position = (((elapsed % spec.periodMs) + spec.periodMs) % spec.periodMs) / spec.periodMs;
       return finish(state, scoreTap(position, spec));
     }
@@ -99,6 +105,7 @@ export function stepGesture(spec: GestureSpec, state: GestureState, event: Gestu
     case 'hold':
       if (isPress) return state.downAt === null ? { ...state, downAt: elapsed } : state;
       if (event.type === 'up' && state.downAt !== null) {
+        if (state.downAt < PAD_SETTLE_MS && elapsed - state.downAt < BRUSH_MS) return { ...state, downAt: null };
         return finish(state, scoreHold((elapsed - state.downAt) / spec.chargeMs, spec));
       }
       return state;

@@ -12,7 +12,7 @@
 //   3. Everything shown is derived from the revealed prefix of the log
 //      (fight/hud.ts), never counted alongside it.
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { boutSeedFor, buildAftermath, runBooked, type ActiveBout } from '../../career/bout';
 import { castFace } from '../../career/cast';
 import { tendenciesFor } from '../../career/identity';
@@ -76,6 +76,11 @@ function endingFor(result: FightResult, id: string): Ending {
   if (result.method === 'KO' || result.method === 'TKO') return 'stopped';
   return result.method === 'SUB' ? 'tapped' : 'lost';
 }
+
+/** How long after the screen changes a tap, or a key, still belongs to what was
+ *  there before. */
+const TAP_SETTLE_MS = 450;
+const KEY_SETTLE_MS = 600;
 
 export function FightScreen() {
   const career = useCageStore((state) => state.career);
@@ -313,12 +318,21 @@ function Bout({ career, player, bout, booking }: BoutProps) {
     if (sheetOpen) stageRef.current?.scrollIntoView({ block: 'start' });
   }, [sheetOpen, promptIndex, cornerRound]);
 
-  // A thumb still hammering when a gesture resolves must not pause the fight.
-  const sheetClosedAtRef = useRef(-Infinity);
+  // What is under the thumb just changed. A thumb still hammering when a gesture
+  // resolves must not pause the fight or skip it, and the tap that ends the
+  // walkout must not choose the plan.
+  const changedAtRef = useRef(-Infinity);
+  const settling = (ms: number) => performance.now() - changedAtRef.current < ms;
+  useLayoutEffect(() => { changedAtRef.current = performance.now(); }, [showWalkout, sheetOpen, promptIndex, cornerRound, done]);
   useEffect(() => {
-    if (!sheetOpen) return;
-    return () => { sheetClosedAtRef.current = performance.now(); };
-  }, [sheetOpen]);
+    const guard = (event: MouseEvent) => {
+      if (!settling(TAP_SETTLE_MS)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('click', guard, true);
+    return () => window.removeEventListener('click', guard, true);
+  }, []);
 
   // §16.6: space toggles, the right arrow advances one beat. Off while a panel
   // is open or a control has the focus, because space activates a button.
@@ -327,7 +341,7 @@ function Bout({ career, player, bout, booking }: BoutProps) {
       if (event.key !== ' ' && event.key !== 'ArrowRight') return;
       const target = event.target as HTMLElement | null;
       if (target?.closest('button, a, input, select, textarea, summary, [tabindex]')) return;
-      if (done || waiting || event.repeat || performance.now() - sheetClosedAtRef.current < 600) return;
+      if (done || waiting || event.repeat || settling(KEY_SETTLE_MS)) return;
       event.preventDefault();
       if (event.key === ' ') setPlaying((on) => !on);
       else advance();

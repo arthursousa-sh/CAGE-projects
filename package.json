@@ -11,7 +11,8 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "budget": "node scripts/check-budgets.mjs",
-    "lint:content": "node scripts/check-content.mjs"
+    "lint:content": "node scripts/check-content.mjs",
+    "play": "node .claude/skills/run-cage/driver.mjs"
   },
   "dependencies": {
     "preact": "^10.29.7",

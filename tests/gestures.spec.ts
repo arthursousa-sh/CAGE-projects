@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { balance } from '../src/content';
 import {
-  initialGesture, stepGesture, type GestureEvent, type GestureState,
+  initialGesture, PAD_SETTLE_MS, stepGesture, type GestureEvent, type GestureState,
 } from '../src/fight/gestures';
 import {
   scoreHold, scoreMash, scoreSwipe, scoreTap,
@@ -67,6 +67,22 @@ describe('gesture state machine', () => {
     expect(done.result).toBe(scoreHold(0.5, hold));
   });
 
+  it('the tail of the tap that chose the action is not the gesture', () => {
+    // Somebody who double-taps a card has a second tap in the air when the pad
+    // appears under his thumb.
+    const early = run(tap, [{ type: 'start', t: 0 }, { type: 'down', t: 90 }, { type: 'up', t: 130 }]);
+    expect(early).toMatchObject({ phase: 'running', result: null });
+    expect(run(tap, [{ type: 'down', t: 500 }], early).result).toBe(scoreTap(0.5, tap));
+    const brushed = run(hold, [{ type: 'start', t: 0 }, { type: 'down', t: 90 }, { type: 'up', t: 130 }]);
+    expect(brushed).toMatchObject({ phase: 'running', result: null, downAt: null });
+    expect(run(hold, [{ type: 'down', t: 700 }, { type: 'up', t: 1300 }], brushed).result).toBe(scoreHold(0.6, hold));
+    // Pressing at once and meaning it still counts, from when it was pressed.
+    expect(run(hold, [{ type: 'start', t: 0 }, { type: 'down', t: 90 }, { type: 'up', t: 690 }]).result).toBe(scoreHold(0.6, hold));
+    // And no zone ever opens this early, so nobody is robbed of a good one.
+    expect(balance.qte.tap.startMin * balance.qte.tap.periodMs).toBeGreaterThan(PAD_SETTLE_MS);
+    expect(balance.qte.hold.startMin * balance.qte.hold.chargeMs).toBeGreaterThan(PAD_SETTLE_MS);
+  });
+
   it('a second tap after done is ignored', () => {
     const s = run(tap, [{ type: 'start', t: 0 }, { type: 'down', t: 500 }]);
     expect(s.phase).toBe('done');
@@ -85,7 +101,7 @@ describe('gesture state machine', () => {
 
   it('each gesture resolves with its scoring function output', () => {
     expect(run(tap, [{ type: 'start', t: 0 }, { type: 'down', t: 1500 }]).result).toBe(scoreTap(0.5, tap));
-    expect(run(tap, [{ type: 'start', t: 0 }, { type: 'press', t: 100, repeat: false }]).result).toBe(scoreTap(0.1, tap));
+    expect(run(tap, [{ type: 'start', t: 0 }, { type: 'press', t: 300, repeat: false }]).result).toBe(scoreTap(0.3, tap));
     expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'left', t: 750 }]).result).toBe(scoreSwipe('left', 50, swipe));
     expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'right', t: 750 }]).result).toBe(-1);
     expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'left', t: 600 }]).result).toBe(-1);

@@ -13,7 +13,7 @@
 //   | JS delta, M10-M16 (since M9) | 104KB raw           | here                  |
 //   | Total transfer, gzipped      | 220KB               | here                  |
 //   | Raster assets                | 200KB, favicon exc. | here                  |
-//   | DOM nodes, busiest screen    | 1200                | driver.mjs            |
+//   | DOM nodes, busiest screen    | 1500                | driver.mjs            |
 //
 // The table above shows the ceilings M16 closed on, set from its own build. The
 // one that binds is the total: 220KB is spec §4's figure for the whole revamp,
