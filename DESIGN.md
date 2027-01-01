@@ -1231,8 +1231,8 @@ after 8, 15 or 25 fights, or when the body gives out: the card
 
 | Budget | Ceiling | Measured at M16 |
 |---|---|---|
-| First download, compressed | 220KB | 180KB |
-| JavaScript on the first page, raw, since M9 | 104KB | 96KB |
+| First download, compressed | 220KB | 179KB |
+| JavaScript on the first page, raw, since M9 | 104KB | 97KB |
 | Style sheets, raw / compressed | 56KB / 14KB | 52KB / 12.8KB |
 | Commentary, compressed, loaded for the first fight | 24KB | 20.7KB |
 | Fonts | 60KB | 39.9KB |

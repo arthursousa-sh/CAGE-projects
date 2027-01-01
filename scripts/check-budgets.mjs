@@ -83,7 +83,7 @@ const BUDGETS = {
   cssGzip: 14 * KB,
   fontsTotal: 60 * KB,
   // M9 settled at 59.42KB of its 60KB. This is what replaces it: one line for
-  // M10-M16, which were built and released together. Measured 96KB: the camp,
+  // M10-M16, which were built and released together. Measured 97KB: the camp,
   // the career arc, the portrait engine, character creation and the sound, with
   // the ladder, the card, scouting, the fighter and the team already in chunks
   // of their own.
