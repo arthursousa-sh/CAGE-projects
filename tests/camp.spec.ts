@@ -1,239 +1,215 @@
+// M10 — the camp week (spec §6): five session slots, each card moving exactly
+// what it prints, targeted gains that never round away, and a booked fight that
+// counts down.
+
 import { describe, expect, it } from 'vitest';
-import { resolveCampWeek, type CampBalance } from '../src/career/camp';
-import type { Fighter } from '../src/engine/types';
+import {
+  diminish, legalWeek, sessionEffect, sessionLimit, SESSIONS, sparringInjuryChance, sparringMultiplier,
+  TRAINING_SESSIONS, trainingQuality, type SessionId,
+} from '../src/career/camp';
+import { hireStaff, STAFF_ROLES } from '../src/career/staff';
+import { sparringDrill } from '../src/career/sparring';
+import { resolveWeek } from '../src/career/week';
+import { balance } from '../src/content';
+import type { Attributes } from '../src/engine/types';
+import type { CareerState } from '../src/state/store';
+import { onFightWeek, prospect } from './support/autoplay';
 
-const testBalance: CampBalance = {
-  weeklyEnergyBudget: 10,
-  trainingGainPerEnergy: 0.4,
-  restRegenPerEnergy: 1.5,
-  defaultTrainingPartnerQuality: 0.75,
-  specialtyMultiplier: 1.35,
-  offSpecialtyMultiplier: 0.85,
-  gymDuesBase: 90,
-};
+const fresh = prospect('CAMPSEED01');
+const booked: CareerState = (() => {
+  const ready = onFightWeek(fresh);
+  return { ...ready, booking: { ...ready.booking!, weeksLeft: 4 } };
+})();
+const withHealth = (career: CareerState, health: number, injuries = career.player!.condition.injuries): CareerState => ({
+  ...career, player: { ...career.player!, condition: { health, injuries } },
+});
+const withAttributes = (career: CareerState, patch: Partial<Attributes>): CareerState => ({
+  ...career, player: { ...career.player!, attributes: { ...career.player!.attributes, ...patch } },
+});
+const attrs = (career: CareerState) => career.player!.attributes;
 
-function makeFighter(overrides: Partial<Fighter> = {}): Fighter {
-  return {
-    id: 'f1',
-    name: 'Test Fighter',
-    nickname: null,
-    nationality: 'fixture',
-    face: '000000000',
-    weightClass: 'lightweight',
-    stance: 'orthodox',
-    attributes: {
-      power: 50,
-      technique: 50,
-      speed: 50,
-      wrestling: 50,
-      groundControl: 50,
-      chin: 50,
-      cardio: 50,
-      fightIQ: 50,
-    },
-    archetype: 'allrounder',
-    weakness: null,
-    record: { wins: 0, losses: 0, draws: 0, noContests: 0 },
-    traits: [],
-    condition: { health: 70, injuries: [] },
-    ...overrides,
-  };
-}
-
-describe('resolveCampWeek', () => {
-  it('training allocation raises attributes, gated by training-partner quality', () => {
-    const fighter = makeFighter();
-    const full = resolveCampWeek(
-      fighter,
-      { training: 10, weightManagement: 0, rest: 0 },
-      testBalance,
-      { trainingPartnerQuality: 1 },
-    );
-    const half = resolveCampWeek(
-      fighter,
-      { training: 10, weightManagement: 0, rest: 0 },
-      testBalance,
-      { trainingPartnerQuality: 0.5 },
-    );
-
-    expect(full.fighter.attributes.power).toBeGreaterThan(fighter.attributes.power);
-    expect(half.fighter.attributes.power).toBeGreaterThan(fighter.attributes.power);
-    expect(half.fighter.attributes.power).toBeLessThan(full.fighter.attributes.power);
-  });
-
-  it('a zero training-partner quality produces no attribute gains', () => {
-    const fighter = makeFighter();
-    const result = resolveCampWeek(
-      fighter,
-      { training: 10, weightManagement: 0, rest: 0 },
-      testBalance,
-      { trainingPartnerQuality: 0 },
-    );
-    expect(result.fighter.attributes).toEqual(fighter.attributes);
-  });
-
-  it('rest allocation regenerates condition.health, capped at 100', () => {
-    const fighter = makeFighter({ condition: { health: 70, injuries: [] } });
-    const result = resolveCampWeek(fighter, { training: 0, weightManagement: 0, rest: 10 }, testBalance);
-    expect(result.fighter.condition.health).toBeGreaterThan(70);
-    expect(result.fighter.condition.health).toBeLessThanOrEqual(100);
-
-    const alreadyFull = makeFighter({ condition: { health: 100, injuries: [] } });
-    const capped = resolveCampWeek(alreadyFull, { training: 0, weightManagement: 0, rest: 10 }, testBalance);
-    expect(capped.fighter.condition.health).toBe(100);
-  });
-
-  it('never spends more energy than the weekly budget, even if over-allocated', () => {
-    const fighter = makeFighter();
-    const result = resolveCampWeek(
-      fighter,
-      { training: 20, weightManagement: 20, rest: 20 },
-      testBalance,
-    );
-    const totalSpent = result.energySpent.training + result.energySpent.weightManagement + result.energySpent.rest;
-    expect(totalSpent).toBeLessThanOrEqual(testBalance.weeklyEnergyBudget + 1e-9);
-    expect(result.energyRemaining).toBeGreaterThanOrEqual(0);
-  });
-
-  it('energy remaining is never negative, including for under-allocated weeks', () => {
-    const fighter = makeFighter();
-    const under = resolveCampWeek(fighter, { training: 2, weightManagement: 1, rest: 1 }, testBalance);
-    expect(under.energyRemaining).toBe(6);
-    expect(under.energyRemaining).toBeGreaterThanOrEqual(0);
-
-    const zero = resolveCampWeek(fighter, { training: 0, weightManagement: 0, rest: 0 }, testBalance);
-    expect(zero.energyRemaining).toBe(testBalance.weeklyEnergyBudget);
-  });
-
-  it('rejects negative allocations rather than letting them inflate energy remaining', () => {
-    const fighter = makeFighter();
-    const result = resolveCampWeek(
-      fighter,
-      { training: -5, weightManagement: 0, rest: 0 },
-      testBalance,
-    );
-    expect(result.energySpent.training).toBe(0);
-    expect(result.energyRemaining).toBe(testBalance.weeklyEnergyBudget);
-  });
-
-  it('always resolves to a new, schema-valid fighter state (attributes in range, same id/identity fields)', () => {
-    const fighter = makeFighter();
-    const result = resolveCampWeek(
-      fighter,
-      { training: 10, weightManagement: 10, rest: 10 },
-      testBalance,
-    );
-    expect(result.fighter.id).toBe(fighter.id);
-    expect(result.fighter.name).toBe(fighter.name);
-    for (const value of Object.values(result.fighter.attributes)) {
-      expect(value).toBeGreaterThanOrEqual(0);
-      expect(value).toBeLessThanOrEqual(100);
+describe('every card moves exactly what it prints', () => {
+  it.each(SESSIONS.filter((id) => id !== 'sparring'))('%s', (id) => {
+    const before = withHealth(booked, 50);
+    const effect = sessionEffect(before, id);
+    const { career: after, report } = resolveWeek(before, [id]);
+    for (const key of Object.keys(attrs(before)) as (keyof Attributes)[]) {
+      expect(attrs(after)[key] - attrs(before)[key], key).toBeCloseTo(effect.attributes[key] ?? 0, 9);
     }
-    expect(result.fighter.condition.health).toBeGreaterThanOrEqual(0);
-    expect(result.fighter.condition.health).toBeLessThanOrEqual(100);
-    // original fighter object is untouched (pure function, no mutation)
-    expect(fighter.attributes.power).toBe(50);
+    expect(after.player!.condition.health).toBeCloseTo(50 + balance.camp.restPerWeek + effect.health, 9);
+    expect(after.weightCutProgress - before.weightCutProgress).toBeCloseTo(effect.cut, 9);
+    expect(after.booking!.prep - before.booking!.prep).toBeCloseTo(effect.prep, 9);
+    // The report says the same thing the store did.
+    expect(report.attributes).toEqual(effect.attributes);
+    expect(report.prep).toBeCloseTo(effect.prep, 9);
   });
 
-  it('a zero focusMultiplier produces no rest regen (Loop 4.1: neglected partner bar)', () => {
-    const fighter = makeFighter({ condition: { health: 70, injuries: [] } });
-    const result = resolveCampWeek(
-      fighter,
-      { training: 0, weightManagement: 0, rest: 10 },
-      testBalance,
-      { trainingPartnerQuality: 1, focusMultiplier: 0 },
-    );
-    expect(result.fighter.condition.health).toBe(70);
+  it('raises one or two attributes per training card, and chin slowest', () => {
+    const gainOf = (id: SessionId) => sessionEffect(booked, id).attributes;
+    for (const id of TRAINING_SESSIONS) {
+      const moved = Object.values(gainOf(id));
+      expect(moved.length, id).toBeGreaterThanOrEqual(1);
+      expect(moved.length, id).toBeLessThanOrEqual(2);
+      for (const gain of moved) expect(gain, id).toBeGreaterThan(0);
+    }
+    const all = TRAINING_SESSIONS.flatMap((id) => Object.entries(gainOf(id)));
+    const chin = all.find(([key]) => key === 'chin')![1];
+    expect(chin).toBe(Math.min(...all.map(([, gain]) => gain)));
+    // Nothing is out of a camp's reach any more.
+    expect(new Set(all.map(([key]) => key)).size).toBe(8);
   });
 
-  it('the life allocation pillar competes for the same weekly budget as the others', () => {
-    const fighter = makeFighter();
-    const result = resolveCampWeek(
-      fighter,
-      { training: 20, weightManagement: 0, rest: 0, life: 20 },
-      testBalance,
-    );
-    const totalSpent =
-      result.energySpent.training + result.energySpent.weightManagement + result.energySpent.rest + result.energySpent.life;
-    expect(totalSpent).toBeLessThanOrEqual(testBalance.weeklyEnergyBudget + 1e-9);
-    expect(result.energySpent.life).toBeGreaterThan(0);
+  it('a single session is never lost to rounding, even at the slowest pace', () => {
+    for (const length of ['short', 'standard', 'long'] as const) {
+      const career = { ...booked, length };
+      const { career: after } = resolveWeek(career, ['strength']);
+      expect(attrs(after).chin).toBeGreaterThan(attrs(career).chin);
+    }
   });
 
-  it('omitting life defaults it to 0 (backward compatible with pre-Loop-4.1 call sites)', () => {
-    const fighter = makeFighter();
-    const result = resolveCampWeek(fighter, { training: 5, weightManagement: 0, rest: 0 }, testBalance);
-    expect(result.energySpent.life).toBe(0);
+  it('pays less above the soft cap, and nothing at 100', () => {
+    expect(diminish(balance.camp.softCap)).toBe(1);
+    expect(diminish(90)).toBeGreaterThan(0);
+    expect(diminish(90)).toBeLessThan(1);
+    expect(diminish(100)).toBe(0);
+    const low = sessionEffect(withAttributes(booked, { power: 60 }), 'strength').attributes.power!;
+    const high = sessionEffect(withAttributes(booked, { power: 92 }), 'strength').attributes.power!;
+    expect(high).toBeLessThan(low);
+  });
+
+  it('a shorter career grows faster per session', () => {
+    const gain = (length: CareerState['length']) => sessionEffect({ ...booked, length }, 'roadwork').attributes.cardio!;
+    expect(gain('short')).toBeGreaterThan(gain('standard'));
+    expect(gain('standard')).toBeGreaterThan(gain('long'));
   });
 });
 
-// --- Loop 8.6: injuries heal ------------------------------------------------
-//
-// The break this closes is a field that was written once and read by nothing:
-// `Injury.weeksRemaining` has existed since M4 and was decremented NOWHERE in
-// the codebase. Loop 8.5 was the first code to read it, gated the offer slate
-// on it, and found the gate was a dead end — the empty state told the player to
-// rest in camp, and camp did nothing to an injury.
-//
-// So the assertion that matters is not "the number goes down" (a test of one
-// subtraction) but that a career which does what the game tells it to actually
-// gets back to fighting. That is the property the old build could not satisfy
-// at any number of camp weeks.
-describe('injuries heal a week at a time (Loop 8.6)', () => {
-  const injured = (weeks: number[]): Fighter =>
-    makeFighter({
-      condition: {
-        health: 60,
-        injuries: weeks.map((weeksRemaining, i) => ({
-          id: `inj-${i}`,
-          bodyPart: 'hand',
-          severity: 40,
-          weeksRemaining,
-        })),
-      },
-    });
-
-  it('takes one week off every carried injury', () => {
-    const out = resolveCampWeek(injured([6, 3]), { training: 10, weightManagement: 0, rest: 0, life: 0 }, testBalance);
-    expect(out.fighter.condition.injuries.map((i) => i.weeksRemaining)).toEqual([5, 2]);
+describe('a week has five slots and honest limits', () => {
+  it('ignores anything past the fifth card', () => {
+    const plan = Array.from({ length: 9 }, () => 'roadwork' as const);
+    expect(legalWeek(booked, plan)).toHaveLength(balance.camp.slots);
   });
 
-  it('drops an injury that has run out rather than keeping it at zero', () => {
-    // `condition.injuries` is read as "what is currently wrong" by the offer
-    // slate and by ui/portrait/wear.ts. A healed injury left in the list at zero
-    // would keep a fighter unbookable and keep the nose-break layer on the face.
-    const out = resolveCampWeek(injured([1, 4]), { training: 10, weightManagement: 0, rest: 0, life: 0 }, testBalance);
-    expect(out.fighter.condition.injuries).toHaveLength(1);
-    expect(out.fighter.condition.injuries[0].weeksRemaining).toBe(3);
+  it('allows one hard sparring a week, and none while hurt or resting from it', () => {
+    expect(legalWeek(booked, ['sparring', 'sparring', 'film'])).toEqual(['sparring', 'film']);
+    expect(sessionLimit({ ...booked, sparringRest: 2 }, 'sparring')).toBe(0);
+    const hurt = withHealth(booked, 80, [{ id: 'x', bodyPart: 'hand', severity: 30, weeksRemaining: 2 }]);
+    expect(legalWeek(hurt, ['sparring', 'film'])).toEqual(['film']);
   });
 
-  it('heals on time whatever the energy is spent on', () => {
-    // Flat, not scaled by rest. Rest buys HEALTH back; time is what closes a
-    // broken hand. If the two were the same resource a player could train
-    // through an injury by refusing to spend energy on it.
-    const allTraining = resolveCampWeek(injured([4]), { training: 10, weightManagement: 0, rest: 0, life: 0 }, testBalance);
-    const allRest = resolveCampWeek(injured([4]), { training: 0, weightManagement: 0, rest: 10, life: 0 }, testBalance);
-    expect(allTraining.fighter.condition.injuries[0].weeksRemaining).toBe(3);
-    expect(allRest.fighter.condition.injuries[0].weeksRemaining).toBe(3);
-    // And rest still does the thing rest does.
-    expect(allRest.fighter.condition.health).toBeGreaterThan(allTraining.fighter.condition.health);
+  it('an empty week still passes', () => {
+    const { career: after } = resolveWeek(booked, []);
+    expect(after.week).toBe(booked.week + 1);
+    expect(after.booking!.weeksLeft).toBe(3);
   });
+});
 
-  it('gets a fighter back to bookable in a finite number of weeks', () => {
-    // THE PROPERTY, and the one that was false before this loop at ANY number
-    // of weeks: the empty state on `#/offers` says "rest in camp", and this is
-    // the assertion that the advice terminates.
-    let fighter = injured([8]);
-    let weeks = 0;
-    while (fighter.condition.injuries.length > 0 && weeks < 50) {
-      fighter = resolveCampWeek(fighter, { training: 5, weightManagement: 0, rest: 5, life: 0 }, testBalance).fighter;
-      weeks++;
+describe('time passes whether or not it is used', () => {
+  it('counts a booked fight down and keeps its slate', () => {
+    let career = booked;
+    for (let left = 3; left >= 0; left--) {
+      career = resolveWeek(career, ['roadwork']).career;
+      expect(career.booking!.weeksLeft).toBe(left);
+      expect(career.slate).toBe(booked.slate);
     }
-    expect(fighter.condition.injuries).toHaveLength(0);
-    expect(weeks).toBe(8);
+    expect(resolveWeek(career, []).career.booking!.weeksLeft).toBe(0);
   });
 
-  it('leaves a healthy fighter’s injury list alone', () => {
-    const out = resolveCampWeek(makeFighter(), { training: 10, weightManagement: 0, rest: 0, life: 0 }, testBalance);
-    expect(out.fighter.condition.injuries).toEqual([]);
+  it('with nobody booked, the slate turns over and hype cools faster', () => {
+    const idle = { ...fresh, hype: 50 };
+    const { career: after } = resolveWeek(idle, ['roadwork']);
+    expect(after.slate).toBe(idle.slate + 1);
+    expect(idle.hype - after.hype).toBe(balance.weeklyDecay.hype + balance.offers.declineHype);
+    const kept = resolveWeek({ ...booked, hype: 50 }, ['roadwork']).career;
+    expect(50 - kept.hype).toBe(balance.weeklyDecay.hype);
+  });
+
+  it('heals an injury a week at a time and drops it when it runs out', () => {
+    const injury = { id: 'a', bodyPart: 'rib', severity: 30, weeksRemaining: 2 };
+    let career = withHealth(booked, 60, [injury]);
+    career = resolveWeek(career, ['recovery']).career;
+    expect(career.player!.condition.injuries).toEqual([{ ...injury, weeksRemaining: 1 }]);
+    career = resolveWeek(career, ['striking']).career;
+    expect(career.player!.condition.injuries).toEqual([]);
+  });
+
+  it('rest mends more than time does', () => {
+    const tired = withHealth(booked, 40);
+    const rested = resolveWeek(tired, ['recovery', 'recovery']).career.player!.condition.health;
+    const trained = resolveWeek(tired, ['striking', 'striking']).career.player!.condition.health;
+    expect(rested).toBeGreaterThan(trained);
+    expect(trained).toBeGreaterThan(40);
+  });
+
+  it('never leaves the 0-100 range', () => {
+    const extreme = withHealth(withAttributes({ ...booked, weightCutProgress: 95 }, { cardio: 100 }), 99);
+    const { career: after } = resolveWeek(extreme, ['recovery', 'recovery', 'weight', 'weight', 'roadwork']);
+    expect(after.player!.condition.health).toBe(100);
+    expect(after.weightCutProgress).toBe(100);
+    expect(attrs(after).cardio).toBe(100);
+  });
+});
+
+describe('the room a fighter trains in', () => {
+  it('empty of partners it still teaches something; full of them it teaches more', () => {
+    const empty = { ...booked, lifeBars: { ...booked.lifeBars, trainingPartners: 0 } };
+    expect(trainingQuality(empty)).toBeGreaterThan(0);
+    expect(trainingQuality(booked)).toBeGreaterThan(trainingQuality(empty));
+  });
+
+  it.each(STAFF_ROLES.filter((role) => role !== 'coach'))('hiring %s changes what a week does', (role) => {
+    const rich = { ...withHealth(booked, 50), purse: 1_000_000 };
+    const hired = hireStaff(rich, role);
+    expect(hired.staff[role]).toBe(1);
+    expect(hired.purse).toBeLessThan(rich.purse);
+    const plan: SessionId[] = ['weight', 'recovery', 'striking'];
+    expect(resolveWeek(hired, plan).report).not.toEqual(resolveWeek(rich, plan).report);
+  });
+});
+
+describe('hard sparring: the week, played', () => {
+  it('scales the week it is part of, both ways', () => {
+    expect(sparringMultiplier(1)).toBeGreaterThan(sparringMultiplier(0));
+    expect(sparringMultiplier(0)).toBeGreaterThan(sparringMultiplier(-1));
+    const gain = (performance: number, plan: SessionId[]) =>
+      resolveWeek(booked, plan, performance).report.attributes.cardio!;
+    expect(gain(1, ['sparring', 'roadwork'])).toBeGreaterThan(gain(0, ['sparring', 'roadwork']));
+    expect(gain(1, ['roadwork'])).toBe(gain(0, ['roadwork']));
+  });
+
+  it('deals three to five gestures, the same ones for the same week', () => {
+    const drill = sparringDrill(booked, []);
+    expect(drill.length).toBeGreaterThanOrEqual(3);
+    expect(drill.length).toBeLessThanOrEqual(5);
+    expect(sparringDrill(booked, [])).toEqual(drill);
+    expect(sparringDrill({ ...booked, week: booked.week + 1 }, [])).not.toEqual(drill);
+    for (const step of drill) expect(step.spec.gesture).toBe(step.action.gesture);
+  });
+
+  it('hurts at the rate it says, more when the fighter is worn', () => {
+    const rate = (health: number) => {
+      let hurt = 0;
+      for (let week = 0; week < 1500; week++) {
+        if (resolveWeek({ ...withHealth(booked, health), week }, ['sparring']).report.injury) hurt++;
+      }
+      return hurt / 1500;
+    };
+    const well = rate(100);
+    const worn = rate(40);
+    expect(Math.abs(well - sparringInjuryChance({ condition: { health: 100, injuries: [] } }))).toBeLessThan(0.02);
+    expect(Math.abs(worn - sparringInjuryChance({ condition: { health: 40, injuries: [] } }))).toBeLessThan(0.03);
+    expect(worn).toBeGreaterThan(well);
+    expect(worn).toBeLessThan(0.2);
+  });
+
+  it('an injury sends the gloves away for a while', () => {
+    for (let week = 0; week < 400; week++) {
+      const { career, report } = resolveWeek({ ...withHealth(booked, 30), week }, ['sparring']);
+      if (!report.injury) continue;
+      expect(career.sparringRest).toBe(balance.camp.sparringRestWeeks);
+      expect(sessionLimit(career, 'sparring')).toBe(0);
+      return;
+    }
+    throw new Error('no injury in 400 weeks');
   });
 });

@@ -54,6 +54,18 @@ export const SCOUT_ROUTE = '/scout';
  */
 export const LADDER_ROUTE = '/ladder';
 
+/** Loop 8.8 (§16.3 row 15): always legal — preferences need no career. */
+export const SETTINGS_ROUTE = '/settings';
+
+/** The camp: M10's weeks between signing and the fight. */
+export const CAMP_ROUTE = '/camp';
+
+/** The fighter himself: traits, gear and division (M11-M13). */
+export const STYLE_ROUTE = '/style';
+
+/** The people around him: coach, staff and sponsors (M13). */
+export const TEAM_ROUTE = '/team';
+
 /** How many offers a slate holds. Duplicated from `career/offers.ts`'s
  *  `SLATE_SIZE` rather than imported, because routes.ts is deliberately free of
  *  content and career imports — it is a pure table over `CareerState` and that
@@ -65,8 +77,8 @@ const SLATE_SIZE = 6;
  * Every route the app can render today, with the predicate that makes it legal
  * and the route to fall back to when it is not.
  *
- * This is §16.3's table, minus the five screens that do not exist yet —
- * `#/settings` (8.8). They are added here as they are built, and nowhere else:
+ * This is §16.3's table, complete as of Loop 8.8. A screen added later is added
+ * here and nowhere else:
  * adding a screen to the app means adding a row to this table, which is the
  * property that stops the next dead end from being introduced by accident.
  */
@@ -121,6 +133,16 @@ function homeFor(career: CareerState): string {
   return hasCareer(career) ? HUB_ROUTE : TITLE_ROUTE;
 }
 
+/**
+ * M10: a career that is being run and is not in the middle of a fight. The bout
+ * is re-simulated from the fighter, so nothing that changes him may be reached
+ * while one is open: a training week, an event or a new trait would rewrite
+ * rounds the player has already watched.
+ */
+function betweenFights(career: CareerState): boolean {
+  return hasCareer(career) && !career.retired && career.activeBout === null;
+}
+
 const ROUTES: Record<string, RouteRule> = {
   /**
    * §16.3 row 1: the title is always legal.
@@ -163,10 +185,7 @@ const ROUTES: Record<string, RouteRule> = {
   // more that belongs to this screen alone. A player with a bout already
   // accepted is not choosing an opponent; they are avoiding one they agreed to
   // fight, and the hub's "back to the bout" is the honest control for that.
-  [OFFERS_ROUTE]: {
-    legal: (career) => hasCareer(career) && !career.retired && career.activeBout === null,
-    fallback: homeFor,
-  },
+  [OFFERS_ROUTE]: { legal: betweenFights, fallback: homeFor },
 
   // §16.3 row 13. "hub if no career" is the whole precondition — and unlike
   // camp, life and offers, a RETIRED player may still look. The ladder is a
@@ -178,16 +197,15 @@ const ROUTES: Record<string, RouteRule> = {
   // reason: an event moves the bars of a career that is still being run. A
   // retired player has no week to spend and no bars that matter, so the deck
   // has nothing to draw for.
-  [LIFE_ROUTE]: {
-    legal: (career) => hasCareer(career) && !career.retired,
-    fallback: homeFor,
-  },
+  [LIFE_ROUTE]: { legal: betweenFights, fallback: homeFor },
 
   // §16.3 row 7. Camp needs a fighter to train and a career that has not ended.
-  '/camp': {
-    legal: (career) => hasCareer(career) && !career.retired,
-    fallback: homeFor,
-  },
+  [CAMP_ROUTE]: { legal: betweenFights, fallback: homeFor },
+
+  // M11-M13. Who the fighter is and who works for him, both of them things a
+  // finished career can no longer change.
+  [STYLE_ROUTE]: { legal: betweenFights, fallback: homeFor },
+  [TEAM_ROUTE]: { legal: betweenFights, fallback: homeFor },
 
   // §16.3 row 11. Fight night is the one screen whose precondition is an object
   // rather than a flag: the accepted bout. Without one there is nothing to
@@ -213,6 +231,8 @@ const ROUTES: Record<string, RouteRule> = {
   // §16.3 row 16: hidden, typed, always legal. Same for the component kit, which
   // is not in §16.3's table because it is not a game screen — it is Loop 6.2's
   // verification surface and the driver's, and it must stay reachable.
+  [SETTINGS_ROUTE]: { legal: () => true, fallback: () => TITLE_ROUTE },
+
   '/lab': { legal: () => true, fallback: () => TITLE_ROUTE },
   '/kit': { legal: () => true, fallback: () => TITLE_ROUTE },
 };

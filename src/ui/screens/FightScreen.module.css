@@ -1,33 +1,35 @@
-/* FightScreen — the Broadcast register's fight-night layout (§15.1, §15.8). */
+/* FightScreen — the Broadcast register's fight-night layout (§15.1, §15.8). The
+ * two of them on top, the line being said under them, and the controls where a
+ * thumb already is. */
 
-/* Loop 6.12: the two corners sat side by side unconditionally, so at 360px they
- * needed 2 x 261px and pushed the document to a 534px scrollWidth — the one
- * horizontal-scroll failure the M6 gate found. `flex-wrap` plus a basis wide
- * enough to hold a portrait, a name and a meter keeps red-left/blue-right
- * (§15.1) wherever there is room for it and stacks them where there is not.
- * `min-width: 0` lets a long fighter name shrink its column rather than forcing
- * the row wider than the viewport. */
-.corners {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-5);
-}
-
-.corners > div {
-  flex: 1 1 16rem;
-  min-width: 0;
+.stage {
+  scroll-margin-top: var(--sp-2);
 }
 
 .controls {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--sp-2);
-  margin: var(--sp-4) 0;
 }
 
-/* The tape — §16.6's demoted PlayByPlay. A <details>, so the disclosure is
- * keyboard-operable and announced without a single line of JS, and so the
- * browser skips rendering the log entirely while it is closed. */
+.verdict {
+  margin: var(--sp-3) 0 var(--sp-4);
+  padding: var(--sp-4);
+  border-left: 4px solid var(--amber);
+  background: var(--surface);
+}
+
+.verdictTitle {
+  font-family: var(--font-display);
+  font-size: var(--t-5);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+}
+
+/* The tape — §16.6's demoted PlayByPlay. A <details>, so it is keyboard-operable
+ * and announced without any JS, and costs nothing while it is closed. */
 .tape {
   margin: var(--sp-4) 0;
   border-top: 1px solid var(--hairline);
@@ -35,21 +37,32 @@
 }
 
 .tapeSummary {
-  cursor: pointer;
-  /* Mono and tracked out: the tape is data, and it should read as the
-   * machine-generated thing it is next to the prose above it. */
-  font-family: var(--font-mono);
-  font-size: var(--t-1);
-  letter-spacing: var(--track-label);
-  text-transform: uppercase;
-  color: var(--text-soft);
-  /* A summary is a real control, so it gets a real touch target. */
-  min-height: 44px;
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--t-2);
+  color: var(--text-soft);
 }
 
-.tapeSummary:hover {
-  color: var(--text);
+.tapeSummary::before {
+  content: '+';
+  width: 1.4em;
+  font-family: var(--font-mono);
+}
+
+.tape[open] > .tapeSummary::before {
+  content: '\2212';
+}
+
+@media (hover: hover) {
+  .tapeSummary:hover {
+    color: var(--text);
+  }
+}
+
+.sheetSpacer {
+  height: 68vh;
+  height: 68dvh;
 }

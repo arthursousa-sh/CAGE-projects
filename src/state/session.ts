@@ -11,11 +11,13 @@
 // save with that empty state before the load landed. main.tsx calls this ahead
 // of `render`.
 
-import { loadCareer, saveCareer, saveCareerImmediate, type LoadStatus } from './persist';
+import { clearCareer, deviceStorage, loadCareer, saveCareer, saveCareerImmediate, type LoadStatus } from './persist';
+import { loadSettings, saveSettings } from './settings';
 import { useCageStore } from './store';
 
 let loadStatus: LoadStatus = 'empty';
 let started = false;
+let saves = true;
 
 /**
  * Why the session started the way it did — 'empty' on a first run, 'loaded'
@@ -30,19 +32,22 @@ export function sessionLoadStatus(): LoadStatus {
   return loadStatus;
 }
 
+/** Whether this browser lets a career outlive the page. The title says which. */
+export function sessionSaves(): boolean {
+  return saves;
+}
+
 /**
  * Restore any saved career into the store, then keep the store written back.
  *
  * Idempotent: calling it twice is a no-op, so a hot reload in dev does not end
  * up with two subscriptions racing to write the same key.
  */
-export function startSession(storage?: Storage): LoadStatus {
+export function startSession(storage: Storage | null = deviceStorage()): LoadStatus {
   if (started) return loadStatus;
   started = true;
+  saves = storage !== null;
 
-  // Passing `undefined` through falls to persist.ts's own default parameter
-  // (window.localStorage), so tests can inject a storage without app code
-  // needing to know one exists.
   const result = loadCareer(storage);
   loadStatus = result.status;
   if (result.status === 'loaded') {
@@ -56,7 +61,12 @@ export function startSession(storage?: Storage): LoadStatus {
   // hydrating `setCareer` and write the save back over itself, which is
   // harmless today but stops being harmless the moment a migration rewrites
   // state on load.
+  // Loop 8.8: preferences load before anything renders, so a player who chose
+  // larger text never sees one frame at the default size.
+  if (storage) useCageStore.getState().updateSettings(loadSettings(storage));
+
   useCageStore.subscribe((state, prev) => {
+    if (state.settings !== prev.settings && storage) saveSettings(state.settings, storage);
     if (state.career === prev.career) return;
     saveCareer(state.career, storage);
   });
@@ -87,8 +97,25 @@ export function startSession(storage?: Storage): LoadStatus {
   return loadStatus;
 }
 
+/**
+ * Loop 8.8: wipe save. Returns the game to the title's NO-SAVE branch — not the
+ * "discarded" one, which says "we couldn't read your last run" and would be a
+ * lie about a run the player deleted on purpose.
+ *
+ * Order matters. `resetCareer` makes the subscription above schedule a debounced
+ * save of the empty career; `clearCareer` then cancels that timer and removes
+ * the key, so nothing writes an empty envelope back afterwards. Settings live
+ * under their own key and are untouched.
+ */
+export function wipeSave(storage?: Storage): void {
+  useCageStore.getState().resetCareer();
+  clearCareer(storage);
+  loadStatus = 'empty';
+}
+
 /** Test seam: forget that a session was started. Never called by app code. */
 export function resetSessionForTests(): void {
   started = false;
   loadStatus = 'empty';
+  saves = true;
 }

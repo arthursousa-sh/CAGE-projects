@@ -60,6 +60,19 @@ export function computePillars(attributes: Attributes): Pillars {
   };
 }
 
+// M10: the two halves of grappling pull apart once a camp can train them one at
+// a time. Shooting and sprawling lean on wrestling; holding, escaping and
+// submitting lean on ground control. The pillar stays their plain average.
+const LEAN = 0.7;
+
+export function takedownSkill(attributes: Attributes): number {
+  return attributes.wrestling * LEAN + attributes.groundControl * (1 - LEAN);
+}
+
+export function groundSkill(attributes: Attributes): number {
+  return attributes.groundControl * LEAN + attributes.wrestling * (1 - LEAN);
+}
+
 // --- Striking (§6.1-6.2) ---
 
 // Whether a strike attempt lands: striking pillar vs striking pillar,
@@ -78,8 +91,29 @@ export function resolveStrike(
   return rollLogistic(effectiveAttack, effectiveDefense, k, rng);
 }
 
-export function strikeDamage(power: number, baseStrikeDamage: number): number {
-  return baseStrikeDamage * (power / 100);
+export interface DamageBalance {
+  baseStrikeDamage: number;
+  /** Power at which a strike does exactly `baseStrikeDamage * power / 100`. */
+  powerPivot: number;
+  /** How hard power pays off away from the pivot: 1 is linear, lower is flatter. */
+  powerCurve: number;
+  /** The chin that takes a strike at face value, and what each point off it is worth. */
+  chinPivot: number;
+  chinToughness: number;
+}
+
+// §6.3's damage, reshaped at M10. It was linear in power and blind to the chin,
+// which held while every fighter was an archetype. Once training could take one
+// attribute to 100, power alone won careers and a trained chin changed nothing.
+// Both curves pass through the archetypes' own values, so the M1 lab results
+// they were tuned on do not move.
+export function effectivePower(power: number, balance: DamageBalance): number {
+  return balance.powerPivot * (Math.max(0, power) / balance.powerPivot) ** balance.powerCurve;
+}
+
+export function strikeDamage(power: number, defenderChin: number, balance: DamageBalance): number {
+  const give = Math.max(0.5, 1 + (balance.chinToughness * (balance.chinPivot - defenderChin)) / 100);
+  return balance.baseStrikeDamage * (effectivePower(power, balance) / 100) * give;
 }
 
 // --- Position (§6.2) ---

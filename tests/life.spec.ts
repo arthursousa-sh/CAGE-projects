@@ -8,24 +8,14 @@ import {
   type LifeBalance,
   type LifeBars,
 } from '../src/career/life';
-import { resolveCampWeek, type CampBalance } from '../src/career/camp';
+import { resolveWeek } from '../src/career/week';
 import { offerQuality, type MatchmakingBalance } from '../src/career/matchmaking';
-import type { Fighter } from '../src/engine/types';
+import { prospect } from './support/autoplay';
 
 const lifeBalance: LifeBalance = {
   weeklyDecay: { partner: 4, hype: 3, sponsor: 3, trainingPartners: 5 },
-  lifeGainPerEnergy: 2.5,
 };
 
-const campBalance: CampBalance = {
-  weeklyEnergyBudget: 10,
-  trainingGainPerEnergy: 0.4,
-  restRegenPerEnergy: 1.5,
-  defaultTrainingPartnerQuality: 0.75,
-  specialtyMultiplier: 1.35,
-  offSpecialtyMultiplier: 0.85,
-  gymDuesBase: 90,
-};
 
 const matchBalance: MatchmakingBalance = {
   baseOfferPurse: 5000,
@@ -34,32 +24,6 @@ const matchBalance: MatchmakingBalance = {
   baseHypeReward: 5,
 };
 
-function makeFighter(): Fighter {
-  return {
-    id: 'f1',
-    name: 'Test Fighter',
-    nickname: null,
-    nationality: 'fixture',
-    face: '000000000',
-    weightClass: 'lightweight',
-    stance: 'orthodox',
-    attributes: {
-      power: 50,
-      technique: 50,
-      speed: 50,
-      wrestling: 50,
-      groundControl: 50,
-      chin: 50,
-      cardio: 50,
-      fightIQ: 50,
-    },
-    archetype: 'allrounder',
-    weakness: null,
-    record: { wins: 0, losses: 0, draws: 0, noContests: 0 },
-    traits: [],
-    condition: { health: 70, injuries: [] },
-  };
-}
 
 describe('resolveLifeWeek', () => {
   it('decays every bar and hype by the configured weekly amount when unfed', () => {
@@ -79,7 +43,7 @@ describe('resolveLifeWeek', () => {
     expect(hype).toBe(0);
   });
 
-  it('life energy feeds the three bars evenly and offsets decay, but never feeds hype', () => {
+  it('life sessions feed the three bars evenly and offsets decay, but never feeds hype', () => {
     const { bars, hype } = resolveLifeWeek(initialLifeBars, 50, 10, lifeBalance);
     // gain per bar = 10 * 2.5 / 3 ≈ 8.33, comfortably more than any single
     // bar's weekly decay, so a well-fed week nets a gain (clamped at 100).
@@ -99,12 +63,13 @@ describe('resolveLifeWeek', () => {
 });
 
 describe('derived multipliers', () => {
-  it('trainingPartnerQuality and campFocusMultiplier are 1 at full bars, 0 at empty', () => {
+  it('trainingPartnerQuality and campFocusMultiplier are 1 at full bars and lowest at empty', () => {
     expect(trainingPartnerQuality(initialLifeBars)).toBe(1);
     expect(campFocusMultiplier(initialLifeBars)).toBe(1);
     const empty: LifeBars = { trainingPartners: 0, partner: 0, sponsors: 0 };
     expect(trainingPartnerQuality(empty)).toBe(0);
-    expect(campFocusMultiplier(empty)).toBe(0);
+    // M10: a cold house slows a body down; it does not stop it healing.
+    expect(campFocusMultiplier(empty)).toBeCloseTo(0.4);
   });
 
   it('sponsorPurseMultiplier is floored at 0.5, never fully zeroes a purse', () => {
@@ -116,68 +81,35 @@ describe('derived multipliers', () => {
 
 describe('neglect vs. fed — the measurable tension (Loop 4.1 exit gate)', () => {
   const WEEKS = 8;
-
-  function simulateWeeks(lifeEnergyPerWeek: number): LifeBars {
+  function barsAfter(gainPerWeek: number): LifeBars {
     let bars = initialLifeBars;
-    let hype = 50;
-    for (let i = 0; i < WEEKS; i++) {
-      ({ bars, hype } = resolveLifeWeek(bars, hype, lifeEnergyPerWeek, lifeBalance));
-    }
+    for (let i = 0; i < WEEKS; i++) ({ bars } = resolveLifeWeek(bars, 50, gainPerWeek, lifeBalance));
     return bars;
   }
+  const neglected = barsAfter(0);
+  const fed = barsAfter(10);
+  const career = prospect('NEGLECT001');
+  const weekWith = (lifeBars: LifeBars) => resolveWeek(
+    { ...career, lifeBars, player: { ...career.player!, condition: { health: 40, injuries: [] } } },
+    ['strength', 'recovery'],
+  );
 
-  it('camp gains are measurably worse after weeks of neglect than for a fed fighter', () => {
-    const neglectedBars = simulateWeeks(0);
-    const fedBars = simulateWeeks(10);
-    expect(trainingPartnerQuality(neglectedBars)).toBeLessThan(trainingPartnerQuality(fedBars));
-
-    const fighter = makeFighter();
-    const allocation = { training: 10, weightManagement: 0, rest: 0 };
-    const neglectedResult = resolveCampWeek(
-      fighter,
-      allocation,
-      campBalance,
-      { trainingPartnerQuality: trainingPartnerQuality(neglectedBars), focusMultiplier: campFocusMultiplier(neglectedBars) },
-    );
-    const fedResult = resolveCampWeek(
-      fighter,
-      allocation,
-      campBalance,
-      { trainingPartnerQuality: trainingPartnerQuality(fedBars), focusMultiplier: campFocusMultiplier(fedBars) },
-    );
-
-    expect(neglectedResult.fighter.attributes.power).toBeLessThan(fedResult.fighter.attributes.power);
+  it('the same training teaches less in an empty room', () => {
+    expect(weekWith(neglected).report.attributes.power!).toBeLessThan(weekWith(fed).report.attributes.power!);
   });
 
-  it('matchmaking offers are measurably worse after weeks of sponsor neglect than for a fed fighter', () => {
-    const neglectedBars = simulateWeeks(0);
-    const fedBars = simulateWeeks(10);
-
-    const neglectedOffer = offerQuality(10, 50, matchBalance, sponsorPurseMultiplier(neglectedBars));
-    const fedOffer = offerQuality(10, 50, matchBalance, sponsorPurseMultiplier(fedBars));
-
-    expect(neglectedOffer.purse).toBeLessThan(fedOffer.purse);
+  it('the same rest mends less in a cold house', () => {
+    expect(weekWith(neglected).report.health).toBeLessThan(weekWith(fed).report.health);
   });
 
-  it('rest regen is measurably worse after weeks of a neglected partner bar', () => {
-    const neglectedBars = simulateWeeks(0);
-    const fedBars = simulateWeeks(10);
+  it('the same offer pays less after weeks of sponsor neglect', () => {
+    const purse = (bars: LifeBars) => offerQuality(10, 50, matchBalance, sponsorPurseMultiplier(bars)).purse;
+    expect(purse(neglected)).toBeLessThan(purse(fed));
+  });
 
-    const fighter = makeFighter();
-    const allocation = { training: 0, weightManagement: 0, rest: 10 };
-    const neglectedResult = resolveCampWeek(
-      fighter,
-      allocation,
-      campBalance,
-      { trainingPartnerQuality: trainingPartnerQuality(neglectedBars), focusMultiplier: campFocusMultiplier(neglectedBars) },
-    );
-    const fedResult = resolveCampWeek(
-      fighter,
-      allocation,
-      campBalance,
-      { trainingPartnerQuality: trainingPartnerQuality(fedBars), focusMultiplier: campFocusMultiplier(fedBars) },
-    );
-
-    expect(neglectedResult.fighter.condition.health).toBeLessThan(fedResult.fighter.condition.health);
+  it('a life card gives back more than a week takes', () => {
+    const worn = { trainingPartners: 50, partner: 50, sponsors: 50 };
+    const { career: after } = resolveWeek({ ...career, lifeBars: worn }, ['life']);
+    for (const bar of ['trainingPartners', 'partner', 'sponsors'] as const) expect(after.lifeBars[bar]).toBeGreaterThan(50);
   });
 });

@@ -13,7 +13,7 @@
 // Vite's `?raw` is not an option here: vitest stubs CSS imports to an empty string.
 /// <reference types="node" />
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -103,6 +103,12 @@ describe('text contrast meets AA (≥4.5:1) at body size', () => {
     ['bone-soft', 'canvas-lit', 6.06],
     ['red-corner-text', 'canvas-lit', 5.72],
     ['blue-corner-text', 'canvas-lit', 7.02],
+    // M12: outcome fills carry their own ink, the same on paper and in the arena.
+    ['on-outcome', 'won', 6.34],
+    ['on-outcome', 'lost', 7.51],
+    ['on-outcome', 'ink-soft', 7.87],
+    ['belt-ink', 'belt', 10.09],
+    ['belt-text', 'belt-ground', 14.2],
   ];
 
   it.each(pairs)('--%s on --%s is %f:1 and passes AA', (fg, bg, expected) => {
@@ -132,6 +138,19 @@ describe('the vermilion stamp has one surface, and it is white stock (Loop 8.6)'
 
   it('is above AA on the one surface it is used on', () => {
     expect(ratio('stamp', 'paper')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('no screen puts it on a carbon or a pink sheet', () => {
+    const screens = fileURLToPath(new URL('../src/ui/screens/', import.meta.url));
+    let sheets = 0;
+    for (const file of readdirSync(screens).filter((name) => name.endsWith('.tsx'))) {
+      const source = readFileSync(screens + file, 'utf-8');
+      for (const [sheet] of source.matchAll(/<Sheet variant="(?:carbon|medical)"[\s\S]*?<\/Sheet>/g)) {
+        sheets++;
+        for (const [stamp] of sheet.matchAll(/<Stamp[^>]*>/g)) expect(stamp, file).toContain('tone="blue"');
+      }
+    }
+    expect(sheets).toBeGreaterThan(0);
   });
 });
 

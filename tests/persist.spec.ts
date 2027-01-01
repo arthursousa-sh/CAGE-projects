@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clearCareer, loadCareer, saveCareer, saveCareerImmediate } from '../src/state/persist';
+import { clearCareer, deviceStorage, loadCareer, saveCareer, saveCareerImmediate } from '../src/state/persist';
 import { initialCareerState, type CareerState } from '../src/state/store';
+import { isChampion } from '../src/career/divisions';
+import { nextStep } from '../src/career/next';
+import { slateFor } from '../src/career/offers';
+import { nameProblem, signaturesFor } from '../src/career/persona';
 import type { Fighter } from '../src/engine/types';
+import { inBout, prospect } from './support/autoplay';
 
 const STORAGE_KEY = 'cage:save';
 
@@ -52,11 +57,11 @@ const fixtureFighter: Fighter = {
 };
 
 const fixtureCareer: CareerState = {
+  ...initialCareerState,
   seed: 'FIXTURESEED',
   player: fixtureFighter,
   origin: null,
   week: 4,
-  energy: 8,
   purse: 15000,
   hype: 35,
   ranking: 12,
@@ -171,5 +176,98 @@ describe('loadCareer reports why it returned nothing', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, career: v2Career }));
 
     expect(loadCareer(storage)).toEqual({ career: initialCareerState, status: 'discarded' });
+  });
+});
+
+// M16 (spec §7): from here on a save migrates. A career saved by M9 knows
+// nothing about bookings, belts, staff or stories, and it has to open anyway.
+describe('a browser that refuses storage', () => {
+  it('still plays: nothing throws, and nothing is kept', () => {
+    const no = () => { throw new Error('denied'); };
+    const refusing = { ...makeMemoryStorage(), getItem: no, setItem: no, removeItem: no } as unknown as Storage;
+    for (const storage of [refusing, null]) {
+      expect(loadCareer(storage)).toEqual({ career: initialCareerState, status: 'empty' });
+      expect(() => saveCareerImmediate(fixtureCareer, storage)).not.toThrow();
+      expect(() => clearCareer(storage)).not.toThrow();
+    }
+  });
+
+  it('is recognised by asking, because reading the property is what throws', () => {
+    // There is no window here, which is as refused as it gets.
+    expect(deviceStorage()).toBeNull();
+  });
+});
+
+describe('older saves migrate instead of being discarded', () => {
+  const bout = {
+    index: 1, slot: 2, tier: 'main' as const, plans: { 1: 'pressure' as const },
+    tactics: { 2: 'pressPace' as const }, cutWork: { 2: true },
+    prompts: { 0: { action: 'x', performance: 0.25 } }, autoPrompts: [1], roundsRevealed: 1,
+  };
+  /** Exactly the keys an M9 save had. */
+  const m9 = (patch: Record<string, unknown> = {}) => {
+    const { seed, player, origin, week, energy, purse, hype, ranking, gymId, currentGym, coach, lifeBars,
+      weightCutProgress, fightHistory, activeBout, seenEventIds, retired } = { energy: 4, ...fixtureCareer };
+    return {
+      seed, player, origin, week, energy, purse, hype, ranking, gymId, currentGym, coach, lifeBars,
+      weightCutProgress, fightHistory, activeBout, seenEventIds, retired, ...patch,
+    };
+  };
+  const load = (version: number, career: unknown) => {
+    const storage = makeMemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version, career }));
+    return loadCareer(storage);
+  };
+
+  it.each([10, 11])('a version-%i career opens with everything it earned and new things at rest', (version) => {
+    const loaded = load(version, m9());
+    expect(loaded.status).toBe('loaded');
+    expect(loaded.career).toMatchObject({
+      purse: fixtureCareer.purse, hype: fixtureCareer.hype, ranking: fixtureCareer.ranking,
+      week: fixtureCareer.week, player: fixtureCareer.player, coach: fixtureCareer.coach,
+      length: 'standard', booking: null, belts: {}, deals: [], homeDivision: fixtureFighter.weightClass,
+    });
+    // It is a career the rest of the game can go on with.
+    expect(nextStep({ ...loaded.career, eventWeek: loaded.career.week })).toBe('offers');
+    expect(slateFor(loaded.career).length).toBeGreaterThan(0);
+  });
+
+  it.each([10, 11])('a version-%i career mid-bout keeps the career and drops the bout nobody can rebuild', (version) => {
+    const loaded = load(version, m9({ activeBout: version === 10 ? { index: 1, slot: 2, momentOverrides: {} } : bout }));
+    expect(loaded.status).toBe('loaded');
+    expect(loaded.career.activeBout).toBeNull();
+    expect(loaded.career.purse).toBe(fixtureCareer.purse);
+  });
+
+  it.each([[10, 'Your Fighter'], [11, 'Seu lutador']] as const)('the placeholder a version-%i career was called becomes somebody', (version, name) => {
+    const old = { ...fixtureFighter, name, nickname: 'Two-Round Metronome', archetype: 'wrestler' };
+    const player = load(version, m9({ player: old })).career.player!;
+    expect(player.name).not.toBe(name);
+    expect(nameProblem(player.name, 'name')).toBeNull();
+    expect(player.nickname).not.toBe('Two-Round Metronome');
+    expect(signaturesFor(player.archetype).map(({ id }) => id)).toContain(player.signature);
+    expect(player.gear).toBeDefined();
+    expect(load(version, m9({ player: old })).career.player).toEqual(player);
+    // He is the same fighter, and a name somebody chose is never touched.
+    expect(player.attributes).toEqual(fixtureFighter.attributes);
+    expect(load(version, m9({ player: { ...old, name: 'Zé Ninguém' } })).career.player!.name).toBe('Zé Ninguém');
+  });
+
+  it('#1 used to mean champion, so a version-11 #1 is one', () => {
+    const { career } = load(11, m9({ ranking: 1 }));
+    expect(isChampion(career)).toBe(true);
+    expect(isChampion(load(11, m9({ ranking: 2 })).career)).toBe(false);
+  });
+
+  it('a save from a later version is left alone rather than guessed at', () => {
+    expect(load(13, fixtureCareer).status).toBe('discarded');
+  });
+
+  it('a bout in progress round-trips through save and load with its booking', () => {
+    const storage = makeMemoryStorage();
+    const career = inBout(prospect('PERSIST001'));
+    const answered = { ...career, activeBout: { ...career.activeBout!, ...bout, index: 0 } };
+    saveCareerImmediate(answered, storage);
+    expect(loadCareer(storage)).toEqual({ career: answered, status: 'loaded' });
   });
 });

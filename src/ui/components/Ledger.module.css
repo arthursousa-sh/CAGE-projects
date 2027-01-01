@@ -14,7 +14,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 1.5rem 32px minmax(0, 1fr);
+  grid-template-columns: 1.5rem 44px minmax(0, 1fr);
   align-items: start;
   gap: var(--sp-2) var(--sp-3);
   padding: var(--sp-3) 0;
@@ -34,9 +34,7 @@
   color: var(--text-soft);
 }
 
-/* A loss and a draw are the default here, so only a win carries a class — the
- * component falls back to no modifier for the other two rather than repeating
- * the inherited colour twice. */
+/* The letter says it; the colour says it again from across the room. */
 .result {
   font-family: var(--font-mono);
   font-size: var(--t-3);
@@ -44,7 +42,19 @@
   color: var(--text-soft);
 }
 
-.win { color: var(--mark-text); }
+.win,
+.loss,
+.draw {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--won);
+  color: var(--on-outcome);
+}
+
+.loss { background: var(--lost); }
+.draw { background: var(--ink-soft); }
 
 .face {
   display: block;

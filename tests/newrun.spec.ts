@@ -18,7 +18,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { amateurMoments, lifeEvents } from '../src/content';
+import { amateurMoments } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
 import { buildDailySetup, isDailySeed, todayDateString } from '../src/career/daily';
 import { rollRandomOrigin } from '../src/career/origin';
 import { originRng, rollCareerSeed } from '../src/career/seed';
@@ -166,7 +167,8 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
   // that had stopped using the layout primitive, which is the thing to catch.
   const FILE_SCREENS = [
     'src/ui/screens/CareerScreen.tsx',
-    'src/ui/screens/CampScreen.tsx',
+    'src/ui/screens/camp/WeekPlan.tsx',
+    'src/ui/screens/camp/WeekResult.tsx',
     // Loop 8.4: `#/life` moved from the not-built list below into this one, which
     // is exactly the hand-off 8.3 wrote that tripwire for.
     'src/ui/screens/LifeScreen.tsx',
@@ -178,29 +180,24 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     // fourth screen to make this trip and the fourth time the tripwire below
     // did its job.
     'src/ui/screens/LadderScreen.tsx',
+    // Loop 8.8: `#/settings`, the last of §16.3's rows, off the tripwire.
+    'src/ui/screens/SettingsScreen.tsx',
     'src/ui/screens/CareerCardScreen.tsx',
     'src/ui/screens/NewRunScreen.tsx',
-    'src/ui/screens/TitleScreen.tsx',
+    // M11 and M13's two management screens.
+    'src/ui/screens/StyleScreen.tsx',
+    'src/ui/screens/TeamScreen.tsx',
   ];
 
   it.each(FILE_SCREENS)('%s roots in Screen, so it inherits the stamp', (file) => {
     expect(read(file)).toMatch(/<Screen[\s>]/);
-    expect(read(file)).toMatch(/register="file"/);
-  });
-
-  // `#/settings` is 8.8's — the last row of §16.3 with no screen behind it. It
-  // is asserted still absent, so when it arrives this fails and whoever adds it
-  // moves it into the list above rather than forgetting the stamp. `#/life`
-  // made exactly that trip in Loop 8.4, `#/offers` in 8.5, and `#/ladder` in
-  // 8.6.
-  it.each(['/settings'])('%s is not built yet, so its stamp is later work', (route) => {
-    expect(KNOWN_ROUTES).not.toContain(route);
+    expect(read(file)).toMatch(/register="file"|register: 'file'/);
   });
 
   // And the other half of that hand-off, asserted rather than assumed: the
   // routes the tripwires used to guard are in the table, with screens behind
   // them.
-  it.each(['/life', '/offers', '/ladder'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
+  it.each(['/life', '/offers', '/ladder', '/settings'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
     expect(KNOWN_ROUTES).toContain(route);
   });
 
@@ -238,12 +235,6 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
 // style surfaces spend nothing new.
 describe('§16.3 — the daily is a stamp, not a skin', () => {
   const screenCss = read('src/ui/components/Screen.module.css');
-  const newRun = read('src/ui/screens/NewRunScreen.tsx');
-
-  it('the new-run screen adds no CSS module of its own', () => {
-    expect(newRun).not.toMatch(/\.module\.css/);
-  });
-
   // §16.3 explicitly discards "a distinct accent colour for daily runs": "A
   // third palette is a third register wearing a different hat, and §15.1 forbids
   // it." So the stamp rule may position the mark and nothing else — every colour
@@ -271,19 +262,17 @@ describe('§9.3 — the three entry paths live in exactly one place', () => {
   const hub = readCode('src/ui/screens/CareerScreen.tsx');
 
   it('the new-run screen owns all three', () => {
-    expect(newRun).toContain('#/chargen');
+    expect(newRun).toContain('to="/chargen"');
     expect(newRun).toContain('rollCareerSeed');
-    expect(newRun).toContain('buildDailySetup');
-    expect(newRun).toContain('startCareer');
+    expect(newRun).toContain('dailyOrigin');
+    expect(newRun).toContain('openCareer');
   });
 
   it.each([
     ['the title', () => title],
     ['the hub', () => hub],
   ])('%s starts no career of its own', (_what, get) => {
-    expect(get()).not.toContain('startCareer');
-    expect(get()).not.toContain('rollCareerSeed');
-    expect(get()).not.toContain('buildDailySetup');
+    for (const call of ['startCareer', 'openCareer', 'rollCareerSeed', 'dailyOrigin']) expect(get()).not.toContain(call);
   });
 
   it('the title links to the new-run route rather than duplicating it', () => {

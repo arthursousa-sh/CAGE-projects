@@ -7,6 +7,9 @@ export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/CAGE-projects/' : '/',
   plugins: [preact()],
   test: {
+    // Some specs play whole careers or thousands of fights. They take one to
+    // three seconds on a laptop and over five on a busy CI runner.
+    testTimeout: 30_000,
     // zustand's default export is its React hook adapter, aliased to
     // preact/compat by @preact/preset-vite — but vitest externalizes
     // node_modules deps by default, bypassing that alias. Inline it so the

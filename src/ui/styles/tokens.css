@@ -88,6 +88,29 @@
   --blue-corner-text: #6BA6E8;
   --amber: #E5A63C;        /* rocked, gassed, injured */
 
+  /* Outcomes (M12): won, lost, and the belt. Fills with their own ink, the same
+   * in both registers: a win is a win on paper and under the lights.
+   *   --on-outcome on --won 6.34:1  on --lost 7.51:1
+   *   --belt-ink on --belt 10.09:1  --belt-text on --belt-ground 14.20:1 */
+  --won: #2F6B45;
+  --lost: #9C2C22;
+  --on-outcome: #FFFFFF;
+  --belt: #E7BB4A;
+  --belt-edge: #A97A14;
+  --belt-ink: #1B1408;
+  --belt-ground: #16130C;
+  --belt-text: #F7E09A;
+  --strain: #B4532A;       /* a bar that is low, a fact that is urgent */
+  --gain: #D99A2B;         /* the new part of a bar */
+
+  /* Corner light (M15): what a portrait stands in front of. Artwork, never a
+   * surface for type. */
+  --red-lit: #7C2A22;
+  --red-dark: #35110E;
+  --blue-lit: #2B5383;
+  --blue-dark: #10223A;
+  --photo: #CFC7B2;        /* the studio paper behind a filed photograph */
+
   /* ===== 2. SPINE (both registers) ===== */
 
   --sp-1: 4px;
@@ -99,14 +122,16 @@
   --sp-7: 48px;
   --sp-8: 64px;
 
-  --t-1: 12px;
-  --t-2: 14px;
-  --t-3: 16px;
-  --t-4: 21px;
-  --t-5: 27px;
-  --t-6: 35px;
-  --t-7: 46px;
-  --t-8: 60px;
+  /* Loop 8.8: rem, not px — 12/14/16/21/27/35/46/60px at the browser default,
+   * and every step follows #/settings' text size (and the browser's own). */
+  --t-1: 0.75rem;
+  --t-2: 0.875rem;
+  --t-3: 1rem;
+  --t-4: 1.3125rem;
+  --t-5: 1.6875rem;
+  --t-6: 2.1875rem;
+  --t-7: 2.875rem;
+  --t-8: 3.75rem;
 
   /* Surfaces are square because commission forms and broadcast lower-thirds both
    * are. Controls carry 2px so they read as touchable. The 2px is a decision. */

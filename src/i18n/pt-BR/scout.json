@@ -1,0 +1,16 @@
+{
+  "scout.eyebrow": "Relatório do adversário",
+  "scout.gym": "Academia",
+  "scout.style": "Estilo",
+  "scout.stance": "Base",
+  "scout.division": "Categoria",
+  "scout.readsAs": "O que o vídeo mostra",
+  "scout.nothing": "Nada que se destaque",
+  "scout.offer.title": "A proposta",
+  "scout.accept": "Assinar esta luta",
+  "scout.backToSlate": "Voltar às propostas",
+  "scout.clear": "Você lê bem uma luta: o que está escrito aqui é o que existe.",
+  "scout.unsure": "Um lutador com mais QI de luta veria mais coisas aqui.",
+  "scout.maybeWrong": "Com o seu QI de luta, uma destas leituras pode estar errada.",
+  "scout.counter": "Contra isto: {plan}"
+}

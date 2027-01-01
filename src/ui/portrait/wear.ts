@@ -57,7 +57,7 @@ function tookBrutalFinish(summary: FightSummary, fighterId: string): boolean {
 // A wrestler or allrounder who has fought a real career picks it up; a pure
 // striker with the same record does not, matching what the sport actually
 // produces the condition from.
-const GRAPPLING_ARCHETYPES = new Set(['wrestler', 'allrounder']);
+const GRAPPLING_ARCHETYPES = new Set(['wrestler', 'grappler', 'allrounder']);
 
 function computeCauliflowerEar(fighter: Fighter, record: CareerRecord): 0 | 1 | 2 {
   if (!GRAPPLING_ARCHETYPES.has(fighter.archetype)) return 0;

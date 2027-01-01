@@ -1,142 +1,112 @@
-// LifeScreen.tsx — Loop 8.4 (§16.3 row 8): §8.3's life layer stops being four
-// bars bolted to the hub.
-//
-// The bars were the whole layer until now. They decayed weekly, they modulated
-// camp, and the player could watch them fall and do nothing about them except
-// spend energy on "life" as an abstraction. §12's 60 authored events — the
-// concrete things that move those bars, with a choice attached — reached a
-// player exactly zero times, because nothing between `drawLifeEvent` and this
-// screen existed.
-//
-// What the screen owes, per §16.3 row 8:
-//
-//   entry       hub; auto after each camp week
-//   back        the hub
-//   empty       deck exhausted -> "nothing this week"
-//
-// The choice itself is a `ChoiceCard` (§16.3's kit addition) rather than a bare
-// button row, so a life choice reads the way a corner choice does: a labelled
-// option carrying an honest consequence chip. That the two screens share the
-// component is the point — the player learns to read a chip once.
+// LifeScreen.tsx — §16.3 row 8, rebuilt at M13: somebody wants a word. One event
+// a week at most, one choice, and what came of it. The stories that run over
+// several weeks (career/weekEvent.ts) have a face to them.
 
-import { useState } from 'preact/hooks';
-import { resolveLifeEventChoice } from '../../career/events';
-import { drawWeekEvent, optionChip } from '../../career/weekEvent';
+import { useEffect, useState } from 'preact/hooks';
+import { castFace, CAST_SHIRTS, type CastRole } from '../../career/cast';
 import { buildDailySetup } from '../../career/daily';
-import { amateurMoments, lifeEvents } from '../../content';
+import { resolveLifeEventChoice } from '../../career/events';
+import { drawWeekEvent, optionChip, type WeekEvent } from '../../career/weekEvent';
+import { amateurMoments } from '../../content';
+import { formatNumber, t, type MessageKey } from '../../i18n';
+import type { LifeEventOption } from '../../state/schema';
 import { useCageStore } from '../../state/store';
 import { HUB_ROUTE } from '../../routes';
-import { navigate } from '../../router';
 import { Button } from '../components/Button';
 import { ChoiceCard } from '../components/ChoiceCard';
-import { Meter } from '../components/Meter';
+import { NextStep } from '../components/NextStep';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
-import type { LifeEventOption } from '../../state/schema';
+import { Portrait } from '../portrait/Portrait';
+import { play } from '../sound/play';
+import styles from './LifeScreen.module.css';
 
-// §16.3 row 8: the exit is the hub, and it is a link like every other back path
-// so `Screen` renders it in the one voice the whole File register uses.
-const LIFE_BACK = { href: HUB_ROUTE, label: 'Career file' };
+// §15.9's structural cut: the deck is authored text and is fetched, not bundled.
+// One promise per page; a failed fetch stays failed, because the module map
+// caches the rejection, which is why the retry below is a reload.
+type Deck = typeof import('../../content/lifeDeck');
+let deckRequest: Promise<Deck> | null = null;
+export function preloadLifeDeck(): Promise<Deck> {
+  return (deckRequest ??= import('../../content/lifeDeck'));
+}
+
+/** Who the story is about, when it is about somebody from the room. */
+const STORY_FACE: Readonly<Record<string, CastRole>> = { veterano: 'veteran', promessa: 'rookie', treinador: 'coach' };
 
 export function LifeScreen() {
   const career = useCageStore((s) => s.career);
   const setCareer = useCageStore((s) => s.setCareer);
+  const [deck, setDeck] = useState<Deck | null | 'failed'>(null);
+  // The answered event is held so its outcome can be read after the career has
+  // already moved on and would draw nothing for this week.
+  const [answered, setAnswered] = useState<{ from: WeekEvent; option: LifeEventOption } | null>(null);
 
-  // The option the player has just taken, held so its outcome text can be read
-  // before the screen hands them back. Answering an event and being bounced
-  // straight to the hub would show the consequence chip and never the prose the
-  // event was written for.
-  const [answered, setAnswered] = useState<LifeEventOption | null>(null);
-
-  // Loop 8.1: `resolveRoute` sends a player with no career to the title before
-  // this screen mounts, so this branch is unreachable through the router. It
-  // stays as a type narrowing and as the honest answer if the screen is rendered
-  // directly — §16.3 gives every screen an empty state, not a crash.
-  if (!career.player) {
-    return (
-      <Screen register="file" id="life-screen" title="Life" back={LIFE_BACK}>
-        <Sheet>
-          <p>No active career — start one first.</p>
-        </Sheet>
-      </Screen>
+  useEffect(() => {
+    let live = true;
+    preloadLifeDeck().then(
+      (loaded) => { if (live) setDeck(loaded); },
+      () => { if (live) setDeck('failed'); },
     );
-  }
+    return () => { live = false; };
+  }, []);
 
-  // A daily run replays the order `buildDailySetup` laid out from the date, so
-  // every player on that date answers the same events in the same sequence.
-  // `drawWeekEvent` ignores this for a normal run — the seed is what decides
-  // which branch it takes, not the caller.
-  const deckOrder = buildDailySetup(career.seed, amateurMoments, lifeEvents).eventDeckOrder;
-  const event = drawWeekEvent(career, career.week, lifeEvents, deckOrder);
+  if (!career.player) return null;
 
-  function choose(option: LifeEventOption) {
-    if (!event) return;
-    // One write, both facts: the fold's effects AND the seen-list this event
-    // joins. Two writes would let a reload between them re-ask an event the
-    // player had already answered, with its effects already applied.
-    setCareer({
-      ...resolveLifeEventChoice(career, option),
-      seenEventIds: [...career.seenEventIds, event.id],
-    });
-    setAnswered(option);
+  const loaded = deck === 'failed' ? null : deck;
+  // The date's own order. `drawWeekEvent` uses it for a daily run and for
+  // nothing else, so this screen does not have to know which one it is in.
+  const order = loaded ? buildDailySetup(career.seed, amateurMoments, loaded.lifeEvents).eventDeckOrder : undefined;
+  const drawn = answered?.from ?? (loaded ? drawWeekEvent(career, loaded.lifeEvents, loaded.eventChains, order) : null);
+  const who = drawn?.chain ? STORY_FACE[drawn.chain] : undefined;
+
+  function choose(from: WeekEvent, option: LifeEventOption) {
+    play('card');
+    // One write: the effects, the week it was answered in and the seen-list.
+    setCareer(resolveLifeEventChoice(career, option, { eventId: from.event.id, chain: from.chain }));
+    setAnswered({ from, option });
+    window.scrollTo(0, 0);
   }
 
   return (
     <Screen
       register="file"
       id="life-screen"
-      eyebrow={`Week ${career.week + 1} · ${career.player.name}`}
-      title="Life"
-      plate="home"
-      back={LIFE_BACK}
+      eyebrow={t('life.eyebrow', { week: formatNumber(career.week + 1) })}
+      title={answered ? t('life.outcome.title') : t('life.title')}
+      back={{ href: HUB_ROUTE, label: t('life.back') }}
+      action={answered || (loaded && !drawn) ? <NextStep /> : undefined}
     >
-      <Sheet title="Standing">
-        <Meter label="Training partners" value={career.lifeBars.trainingPartners} />
-        <Meter label="Personal life" value={career.lifeBars.partner} />
-        <Meter label="Sponsors" value={career.lifeBars.sponsors} />
-      </Sheet>
-
-      {answered ? (
-        // The outcome. The chip said what the choice would cost; this says what
-        // happened, which is the half the events were actually written for.
-        <Sheet title="How it went">
-          <p>{answered.text}</p>
-          <Button variant="primary" block onClick={() => navigate(HUB_ROUTE)}>
-            Back to the career file
-          </Button>
+      {deck === 'failed' ? (
+        <Sheet>
+          <p>{t('life.failed')}</p>
+          <Button variant="primary" onClick={() => window.location.reload()}>{t('app.error.retry')}</Button>
         </Sheet>
-      ) : event ? (
-        <Sheet title="This week">
-          <p style={{ marginBottom: 'var(--sp-4)' }}>{event.prompt}</p>
-          {/* A wrapping ROW, not a column, and that is `ChoiceCard`'s doing rather
-              than a taste call: its `flex: 1 1 220px` names 220px as a BASIS,
-              which is a width in a row and a height in a column. Stacked
-              vertically the cards grow to fill the sheet and each option gets a
-              tall empty box under its chip. Fight night has always laid them out
-              this way (`CornerChoice`), so matching it is also the register
-              staying consistent — a choice card looks like a choice card
-              wherever the player meets one. */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
-            {event.options.map((option) => (
-              <ChoiceCard
-                key={option.id}
-                label={option.label}
-                consequence={optionChip(option)}
-                onChoose={() => choose(option)}
-              />
-            ))}
-          </div>
-        </Sheet>
+      ) : !loaded ? (
+        <p aria-live="polite">{t('app.loading.line')}</p>
+      ) : !drawn ? (
+        <p class={styles.prompt}>{t('life.quiet')}</p>
       ) : (
-        // §16.3 row 8's empty state, in its own words: "deck exhausted ->
-        // nothing this week". A quiet week is a real outcome, not a failure, so
-        // it says so plainly and still offers the way out.
-        <Sheet title="This week">
-          <p>Nothing this week. A quiet one — no calls, no favours asked.</p>
-          <Button variant="primary" block onClick={() => navigate(HUB_ROUTE)}>
-            Back to the career file
-          </Button>
-        </Sheet>
+        <>
+          <div class={`${styles.scene}${who ? ` ${styles.withFace}` : ''}`}>
+            {who && <Portrait face={castFace(career, who)} shirt={CAST_SHIRTS[who]} size="96px" crop="bust" />}
+            <div>
+              {drawn.chain && <p class={styles.story}>{t('life.story', { name: t(`life.chain.${drawn.chain}` as MessageKey) })}</p>}
+              <p class={styles.prompt}>{drawn.event.prompt}</p>
+            </div>
+          </div>
+          {answered ? (
+            <Sheet variant="carbon" title={answered.option.label}>
+              <p class={styles.outcome}>{answered.option.text}</p>
+              <p class={styles.effect}>{optionChip(answered.option)}</p>
+            </Sheet>
+          ) : (
+            <div class={styles.options}>
+              {drawn.event.options.map((option) => (
+                <ChoiceCard key={option.id} label={option.label} consequence={optionChip(option)} onChoose={() => choose(drawn, option)} />
+              ))}
+            </div>
+          )}
+        </>
       )}
     </Screen>
   );

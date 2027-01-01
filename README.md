@@ -7,7 +7,7 @@
 
 ## What it is
 
-CAGE is a passion project: a light RPG where you build a fighter, balance a professional career against a decaying personal life, cut weight, and fight your way up a ranking ladder — one bounded, 20–40 minute run at a time.
+CAGE is a passion project: a light RPG where you build a fighter, sign dated fights, spend camp weeks getting ready for them, keep a life going on the side, and fight your way up a ranking ladder to a belt. A career is one bounded run of about 25, 50 or 90 minutes. The game is in Brazilian Portuguese; the code and the documents are in English.
 
 It is not a simulation of any real promotion or roster. All fighters, gyms, promoters, and events are fictional.
 
@@ -16,19 +16,19 @@ It is not a simulation of any real promotion or roster. All fighters, gyms, prom
 ## Core loop
 
 ```
-Amateur wrapper (character creation disguised as a youth montage)
+Character creation (or a fighter dealt at random, or the daily one)
   ↓
-Professional debut
-  ↓  ←─────────────────────────────────────────────┐
-Camp weeks (spend scarce energy across training,   │
-            weight management, rest, life bars)    │
+An offer: an opponent, a date, a purse  ←──────────┐
   ↓                                                │
-Fight night (round-by-round simulation with        │
-             corner decisions and player moments)  │
+Camp weeks (five training cards each, and          │
+            whoever is at the door)                │
   ↓                                                │
-Aftermath (purse, hype, ranking, injuries)         │
+Fight night (a plan, decisions carried out by      │
+             gestures, the corner between rounds)  │
   ↓                                                │
-Retirement card (record, grade, shareable text) ───┘
+Aftermath (purse, ranking, damage, belts, rivals) ─┘
+  ↓  after 8, 15 or 25 fights, or when the body gives out
+Career card (record, grade, shareable text)
 ```
 
 A career is a **run**, not a save-file contract. Losing persistence costs one session. Replays are fast; that is intentional.
@@ -50,10 +50,11 @@ A career is a **run**, not a save-file contract. Losing persistence costs one se
 - **Engine is pure.** `simulateFight(a, b, tactics, rng) => FightResult`. No DOM, no `Math.random`, no clock. UI replays the event log. This cannot be undone without rewriting the game.
 - **Determinism everywhere.** One seeded RNG threaded explicitly through every roll. This unlocks the daily challenge, shareable seeds, replayable debugging, and automated balance testing.
 - **The amateur wrapper is skippable.** First run: six formative moments (character creation disguised as a montage) resolve into a reveal screen (radar chart, archetype, weakness). Second run: auto-roll the origin and jump straight to a randomized pro debut — a harder, faster variant.
-- **A small, capped set of interactive fight mechanics, reskinned.** A timing bar and a push-your-luck risk ladder, reused across every player-controlled moment via one shared component. Building three-plus minigames is how this project dies.
+- **Four gestures, reused everywhere.** The fight pauses for a decision; a tap, a swipe, a hold or a burst of taps carries it out. Attributes set how hard the gesture is, and every one can be left on automatic.
 - **Balance by measurement.** A hidden `/lab` route runs 10,000 seeded simulations across archetype pairings and prints the win-rate matrix, finish distribution, and stamina-fade curves. All tunable constants live in `balance.json`. No balance change ships without re-running the lab.
 - **The fight narrates itself, and the engine stays pure.** Commentary is a selection layer over the event log the engine already emits — pre-authored line pools in `/content`, a pure selector in `/narration`, its own seeded stream. A replayed seed narrates identically. See `DESIGN.md` §16.6.
-- **Content is capped hard.** One weight class, ~20–30 procedurally generated opponents, ~60 life events. The engine is two weekends; a hand-authored content treadmill is six months.
+- **Content is capped hard.** Opponents are generated; 60 life events, four short stories and 669 lines of commentary are written. A hand-authored content treadmill is how projects like this die.
+- **One button always knows what comes next.** `nextStep(career)` decides it for every screen, so a stranger can play a whole career by pressing it.
 
 ---
 
@@ -82,14 +83,25 @@ No canvas, no game engine, no art pipeline for v1.
 ```
 /src
   /engine      ← PURE. Never imports from /ui or /state.
-  /career      ← Career-layer logic (camp, matchmaking, life bars, events)
-  /content     ← JSON files (events, names, gyms, judges, archetypes)
+  /fight       ← PURE. Gestures, playback and reactions on fight night.
+  /narration   ← PURE. Picks the commentary from the event log.
+  /career      ← Career-layer logic (offers, camp, belts, rivals, events)
+  /content     ← JSON files (events, names, gyms, judges, commentary)
+  /i18n        ← The pt-BR catalogs
   /state       ← Zustand store + localStorage persist
   /ui          ← Screens and components
   /lab         ← Hidden /lab route: batch simulation + balance report
 ```
 
-The full architecture, data model, engine spec, and milestone plan are in [`DESIGN.md`](./DESIGN.md).
+The full architecture, data model and engine spec are in [`DESIGN.md`](./DESIGN.md); its §17 describes the game as it stands. What changed for players is in [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
+
+### Checks
+
+| Command | What it proves |
+|---|---|
+| `npm test` | rules, balance gates, content, contrast |
+| `npm run budget` | the sizes a phone downloads, after `npm run build` |
+| `npm run play` | a browser plays the built game: a whole career by touch, a fight by keyboard, reduced motion, reloads, and axe on every screen |
 
 ---
 
@@ -105,6 +117,14 @@ The full architecture, data model, engine spec, and milestone plan are in [`DESI
 | M6 | Visual system | Two-register design system, procedural portraits with damage, flags, scene plates, one set piece — all inside the budgets in `DESIGN.md` §15.9 |
 | M7 | Identity and voice | A career is seeded and saved; opponents read as people (record, gym, nickname, style, scouted tendencies); a bout is narrated live by two commentators from the engine's own event log; the corner speaks |
 | M8 | Front of house | Every screen in `DESIGN.md` §16.3 exists at its route, with an empty state, an error state, and a back path — title screen to retirement card |
+| M9 | Fight night in pt-BR | Fights pause for decisions, gestures carry them out, the opponent has its own plan, and fight night and the menus speak Portuguese — confirmed on a real phone and by a native speaker |
+| M10 | Camp | Dated offers, training cards, preparation, playable sparring |
+| M11 | Your fighter | Name, style, signature move, colours and entrance, named everywhere |
+| M12 | Career arc I | Three career lengths, belts and defences, rivals, traits |
+| M13 | Career arc II | Four divisions, sponsors, staff, people with stories |
+| M14 | Motion and sound | Impacts, transitions, synthesised sound, all of it optional |
+| M15 | Portraits | Whole fighters drawn in code, damaged live, aged by the career |
+| M16 | Launch | A stranger can play start to finish; name, phones and the merge are decided by a person |
 
 ---
 
@@ -118,9 +138,10 @@ The full architecture, data model, engine spec, and milestone plan are in [`DESI
 - [x] M3 — Career shell
 - [x] M4 — Life layer + wrapper
 - [x] M5 — Daily prospect
-- [ ] M6 — Visual system *(planned, §15)*
-- [ ] M7 — Identity and voice *(planned, §16)*
-- [ ] M8 — Front of house *(planned, §16.3)*
+- [x] M6 — Visual system
+- [x] M7 — Identity and voice
+- [x] M8 — Front of house
+- [ ] M9 to M16 — built and passing every automated check; awaiting a real phone, a native speaker, the name and the merge
 
 ---
 

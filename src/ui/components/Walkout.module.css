@@ -1,129 +1,143 @@
-/* Walkout — the one choreographed set piece (§15.7), the six-beat sequence
- * at the File->Broadcast register boundary. Transform + opacity only, per
- * the loop's own constraint — nothing here ever animates width/height/top/
- * left, which is what keeps this off the layout thread.
- *
- * Beats are additive, not exclusive: once red enters (beat 2) it stays
- * visible through beats 3-6. So Walkout.tsx sets one boolean data attribute
- * per beat reached so far (data-file-gone, data-red-in, data-blue-in,
- * data-vs-in, data-tape-in), and each attribute independently gates its own
- * element's "revealed" CSS — no need to chain against every later beat's
- * data-beat value. */
+/* Walkout — transform and opacity only, so nothing here touches layout while it
+ * runs. Each beat leaves the ones before it on screen. */
 
 .root {
   position: fixed;
   inset: 0;
   z-index: 100;
+  display: grid;
+  grid-template-rows: auto 1fr 1fr;
   overflow: hidden;
-  background: var(--canvas);
-  opacity: 1;
-  transition: opacity var(--dur-fast) var(--ease);
+  background: radial-gradient(120% 60% at 50% 0%, var(--grid), var(--canvas) 70%);
+  color: var(--bone);
+  transition: opacity var(--dur-base) var(--ease);
 }
 
-.root.exiting {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* Beat 1 — the file curls away. A paper-toned panel covers the arena ground
- * until it rotates/scales/fades out, revealing the tunnel plate and arena
- * black beneath it (already present, just occluded). */
-.filePanel {
-  position: absolute;
-  inset: 0;
-  background: var(--paper);
-  transform-origin: 50% 100%;
-  opacity: 1;
-  transform: rotate(0deg) scale(1);
-  transition:
-    transform calc(var(--dur-slow) * 1.3) var(--ease),
-    opacity calc(var(--dur-slow) * 1.3) var(--ease);
-}
-
-.root[data-file-gone] .filePanel {
-  transform: rotate(-8deg) scale(0.85) translateY(-30%);
+.root[data-beat='exit'] {
   opacity: 0;
 }
 
-.tunnel {
-  position: absolute;
-  inset: 0;
+.billing {
+  padding: var(--sp-5) var(--sp-4) var(--sp-3);
+  font-family: var(--font-display);
+  font-size: var(--t-5);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: var(--track-display);
+  text-align: center;
+  text-transform: uppercase;
 }
 
-/* Corner identity entrances (beats 2/3). Each fighter block starts fully off
- * to its own side and slides in — mirrored via the .left/.right modifier —
- * fading in at the same time so the motion doesn't outrun the read. */
-.corners {
-  position: absolute;
-  inset: 0;
+.billing span {
+  display: block;
+  font-size: var(--t-3);
+  font-weight: 400;
+  color: var(--bone-soft);
+}
+
+.entrant {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--sp-8);
-}
-
-.cornerBlock {
+  gap: var(--sp-4);
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-4);
   opacity: 0;
-  transition:
-    transform var(--dur-slow) var(--ease),
-    opacity var(--dur-slow) var(--ease);
+  transition: transform 520ms var(--ease), opacity 260ms var(--ease);
 }
 
-.cornerBlock.left {
-  transform: translateX(-140%);
+.red {
+  background: linear-gradient(100deg, var(--red-lit), var(--red-dark) 85%);
+  transform: translateX(-100%);
 }
 
-.cornerBlock.right {
-  transform: translateX(140%);
+.blue {
+  flex-direction: row-reverse;
+  background: linear-gradient(260deg, var(--blue-lit), var(--blue-dark) 85%);
+  text-align: right;
+  transform: translateX(100%);
 }
 
-.root[data-red-in] .cornerBlock.left {
-  transform: translateX(0);
+.root:not([data-beat='dark']) .red,
+.root[data-beat='blue'] .blue,
+.root[data-beat='versus'] .blue,
+.root[data-beat='exit'] .blue {
   opacity: 1;
+  transform: none;
 }
 
-.root[data-blue-in] .cornerBlock.right {
-  transform: translateX(0);
-  opacity: 1;
+.figure {
+  flex: none;
+  width: min(44vw, 34vh);
+  aspect-ratio: 1;
 }
 
-/* Beat 4 — VS strikes the center. Scales in fast and a touch past 1 before
- * settling, the one place allowed a snappier curve than --ease ("spend the
- * boldness here"). */
-.vsGlyph {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) scale(0.4);
-  opacity: 0;
+.figure > div {
+  width: 100%;
+  height: 100%;
+}
+
+.plate {
+  min-width: 0;
+}
+
+.name {
   font-family: var(--font-display);
-  font-size: var(--t-8);
+  font-size: var(--t-5);
   font-weight: 700;
+  line-height: 1.05;
   letter-spacing: var(--track-display);
-  color: var(--bone);
-  transition:
-    transform var(--dur-base) cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity var(--dur-fast) var(--ease);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
-.root[data-vs-in] .vsGlyph {
-  transform: translate(-50%, -50%) scale(1);
-  opacity: 1;
+.nickname {
+  font-style: italic;
 }
 
-/* Beat 5 — tale of the tape. Mounted throughout (so its own row stagger,
- * TaleOfTheTape.module.css's .animated, only starts counting from the
- * moment this wrapper itself becomes visible), just invisible until beat 5. */
-.tape {
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--font-mono);
+}
+
+.how {
+  margin-top: var(--sp-2);
+  color: var(--amber);
+}
+
+.versus {
   position: absolute;
-  bottom: var(--sp-8);
+  top: calc(50% + var(--sp-5));
   left: 50%;
-  transform: translateX(-50%);
-  width: min(560px, calc(100% - var(--sp-8)));
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  background: var(--bone);
+  color: var(--canvas);
+  font-family: var(--font-display);
+  font-size: var(--t-6);
+  font-weight: 700;
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  transform: translate(-50%, -50%) rotate(-12deg) scale(2.4);
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 120ms linear;
 }
 
-.root[data-tape-in] .tape {
+.root[data-beat='versus'] .versus,
+.root[data-beat='exit'] .versus {
   opacity: 1;
+  transform: translate(-50%, -50%) rotate(-12deg) scale(1);
 }
+
+/* M11: how he chose to walk. Only his own figure, and only on the way in. */
+.entrant[data-walk='sprint'] { transition-duration: 220ms, 120ms; }
+.root:not([data-beat='dark']) [data-walk='dance'] .figure { animation: sway 620ms ease-in-out 3; }
+.root:not([data-beat='dark']) [data-walk='stare'] .figure { animation: loom 2600ms var(--ease) both; }
+.root:not([data-beat='dark']) [data-walk='flag'] .figure { animation: lift 900ms var(--ease) 2; }
+.root:not([data-beat='dark']) [data-walk='choir'] .figure { animation: glow 1500ms ease-in-out 2; }
+
+@keyframes sway { 25% { transform: rotate(-7deg) translateX(-6px); } 75% { transform: rotate(7deg) translateX(6px); } }
+@keyframes loom { from { transform: scale(0.82); } to { transform: scale(1.1); } }
+@keyframes lift { 50% { transform: translateY(-12px); } }
+@keyframes glow { 50% { filter: drop-shadow(0 0 18px var(--amber)); } }

@@ -1,82 +1,59 @@
+// M10/M13 — the weight cut across a camp: weight cards fill one bar, fight week
+// reads it once, and how much is enough depends on the division.
+
 import { describe, expect, it } from 'vitest';
-import {
-  classifyCut,
-  initialCutProgress,
-  resolveWeightCutWeek,
-  type WeightCutBalance,
-} from '../src/career/weightcut';
-import { resolveCutPenalty } from '../src/engine/weightcut';
+import { cutThreshold, divisionIndex, DIVISIONS } from '../src/career/divisions';
+import { cutLabel, cutQualityOf } from '../src/career/weightcut';
+import { resolveWeek } from '../src/career/week';
 import { balance } from '../src/content';
+import { resolveCutPenalty } from '../src/engine/weightcut';
+import type { CareerState } from '../src/state/store';
+import { onFightWeek, prospect } from './support/autoplay';
 
-const testBalance: WeightCutBalance = { weightCutGainPerEnergy: 10, cutQualityThreshold: 60 };
+const ready = onFightWeek(prospect('CUTSEED001'));
+const camp: CareerState = {
+  ...ready, homeDivision: 'welterweight',
+  player: { ...ready.player!, weightClass: 'welterweight' },
+  booking: { ...ready.booking!, weeksLeft: 4 },
+};
+const inDivision = (weightClass: string): CareerState => ({ ...camp, player: { ...camp.player!, weightClass } });
 
-describe('resolveWeightCutWeek', () => {
-  it('accumulates progress from weightManagement energy spent', () => {
-    const afterOneWeek = resolveWeightCutWeek(initialCutProgress, 2, testBalance);
-    expect(afterOneWeek).toBe(20);
-    const afterTwoWeeks = resolveWeightCutWeek(afterOneWeek, 2, testBalance);
-    expect(afterTwoWeeks).toBe(40);
+describe('weight cards decide the cut', () => {
+  it('a camp that never touches the scale botches it', () => {
+    let career = camp;
+    for (let week = 0; week < 4; week++) career = resolveWeek(career, ['striking', 'striking']).career;
+    expect(cutQualityOf(career)).toBe('botched');
+    expect(resolveCutPenalty(cutQualityOf(career), balance)).toBeLessThan(1);
   });
 
-  it('zero energy this week leaves prior progress untouched (no decay)', () => {
-    expect(resolveWeightCutWeek(50, 0, testBalance)).toBe(50);
+  it('two weight cards make a clean cut at the natural weight, wherever they fall', () => {
+    const early = resolveWeek(camp, ['weight', 'weight']).career;
+    const split = resolveWeek(resolveWeek(camp, ['weight']).career, ['weight']).career;
+    for (const career of [early, split]) {
+      expect(cutQualityOf(career)).toBe('clean');
+      expect(resolveCutPenalty(cutQualityOf(career), balance)).toBe(1);
+    }
   });
 
-  it('clamps at 100, never over', () => {
-    expect(resolveWeightCutWeek(95, 10, testBalance)).toBe(100);
-  });
-
-  it('negative energy is treated as zero, never reduces progress', () => {
-    expect(resolveWeightCutWeek(50, -5, testBalance)).toBe(50);
+  it('reads the bar at the threshold, inclusive', () => {
+    expect(cutQualityOf({ ...camp, weightCutProgress: cutThreshold(camp) })).toBe('clean');
+    expect(cutQualityOf({ ...camp, weightCutProgress: cutThreshold(camp) - 1 })).toBe('botched');
   });
 });
 
-describe('classifyCut', () => {
-  it('classifies as clean once progress reaches the threshold', () => {
-    expect(classifyCut(testBalance.cutQualityThreshold, testBalance)).toBe('clean');
-    expect(classifyCut(100, testBalance)).toBe('clean');
-  });
-
-  it('classifies as botched below the threshold, including a fresh, untouched camp', () => {
-    expect(classifyCut(initialCutProgress, testBalance)).toBe('botched');
-    expect(classifyCut(testBalance.cutQualityThreshold - 1, testBalance)).toBe('botched');
+describe('a division away from home changes what the scale asks', () => {
+  it('asks more one division down and less one division up', () => {
+    const at = divisionIndex('welterweight');
+    const down = cutThreshold(inDivision(DIVISIONS[at - 1].id));
+    const up = cutThreshold(inDivision(DIVISIONS[at + 1].id));
+    expect(down).toBeGreaterThan(cutThreshold(camp));
+    expect(up).toBeLessThan(cutThreshold(camp));
+    expect(up).toBeGreaterThanOrEqual(0);
+    // Hard, never impossible: a full bar always makes weight.
+    for (const { id } of DIVISIONS) expect(cutThreshold(inDivision(id))).toBeLessThanOrEqual(100);
   });
 });
 
-describe('camp-long cut management resolves into the fight-week cutPenalty (Loop 1.6 base case)', () => {
-  it('a camp with no weight-management investment produces a botched classification and a measurably worse penalty', () => {
-    const neglectedProgress = [0, 0, 0, 0].reduce(
-      (progress) => resolveWeightCutWeek(progress, 0, balance),
-      initialCutProgress,
-    );
-    const neglectedCut = classifyCut(neglectedProgress, balance);
-    expect(neglectedCut).toBe('botched');
-    expect(resolveCutPenalty(neglectedCut, balance)).toBeLessThan(1);
-  });
-
-  it('a well-managed camp produces a clean classification and no penalty, given identical starting progress', () => {
-    const managedProgress = [2, 2, 2, 2].reduce(
-      (progress) => resolveWeightCutWeek(progress, 2, balance),
-      initialCutProgress,
-    );
-    const managedCut = classifyCut(managedProgress, balance);
-    expect(managedCut).toBe('clean');
-    expect(resolveCutPenalty(managedCut, balance)).toBe(1);
-  });
-
-  it('the managed camp resolves into a measurably better penalty than the neglected one', () => {
-    const neglectedProgress = [0, 0, 0, 0].reduce(
-      (progress) => resolveWeightCutWeek(progress, 0, balance),
-      initialCutProgress,
-    );
-    const managedProgress = [2, 2, 2, 2].reduce(
-      (progress) => resolveWeightCutWeek(progress, 2, balance),
-      initialCutProgress,
-    );
-
-    const neglectedPenalty = resolveCutPenalty(classifyCut(neglectedProgress, balance), balance);
-    const managedPenalty = resolveCutPenalty(classifyCut(managedProgress, balance), balance);
-
-    expect(managedPenalty).toBeGreaterThan(neglectedPenalty);
-  });
+it('names both results', () => {
+  expect(cutLabel('clean')).not.toBe(cutLabel('botched'));
 });

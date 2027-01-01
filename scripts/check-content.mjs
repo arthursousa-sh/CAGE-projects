@@ -31,19 +31,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CONTENT = join(ROOT, 'src', 'content');
 
+// The lists live beside the career code because the character creator checks
+// what a player types against the same ones (career/persona.ts).
+const DENYLIST = JSON.parse(readFileSync(join(ROOT, 'src', 'career', 'denylist.json'), 'utf-8'));
+
 /** Promotion, venue, and org marks. Banned as substrings, anywhere. */
-export const BANNED_MARKS = [
-  'ufc',
-  'octagon',
-  'zuffa',
-  'bellator',
-  'strikeforce',
-  'invicta',
-  'pride fc',
-  'one championship',
-  'dana white',
-  'endeavor',
-];
+export const BANNED_MARKS = DENYLIST.marks;
 
 /**
  * Real fighters' monikers. Banned as whole values.
@@ -53,26 +46,19 @@ export const BANNED_MARKS = [
  * likely to land on, and to fail loudly enough that "is this someone's?" gets
  * asked before a pool is committed.
  */
-export const BANNED_MONIKERS = [
-  'notorious', 'bones', 'rowdy', 'spider', 'last stylebender', 'stylebender',
-  'diamond', 'el cucuy', 'cucuy', 'wonderboy', 'thug', 'bullet', 'cyborg',
-  'mighty mouse', 'korean zombie', 'platinum', 'gamebred', 'eagle', 'blessed',
-  'reaper', 'count', 'rampage', 'prodigy', 'axe murderer', 'natural', 'dragon',
-  'showtime', 'sugar', 'suga', 'poatan', 'borz', 'do bronx', 'chito',
-  'iron', 'baddest man on the planet', 'money', 'pretty boy', 'hitman',
-  'california kid', 'huntington beach bad boy', 'the american gangster',
-  'crippler', 'janitor', 'phenom', 'dean of mean', 'smashing machine',
-  'ruthless', 'the young assassin', 'stun gun', 'the last emperor',
-];
+export const BANNED_MONIKERS = DENYLIST.monikers;
 
-/** Lowercased, punctuation-stripped, leading "the" dropped, spaces collapsed. */
+/** Lowercased, accents and punctuation stripped, leading article ("the", "o",
+ *  "a") dropped, spaces collapsed. */
 function normalise(value) {
   return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^the /, '');
+    .replace(/^(the|o|a) /, '');
 }
 
 const MONIKER_SET = new Set(BANNED_MONIKERS.map(normalise));

@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { titleBranch, type TitleBranch } from '../src/ui/screens/TitleScreen';
+import { t } from '../src/i18n';
 import { HUB_ROUTE, resolveRoute, TITLE_ROUTE } from '../src/routes';
 import { loadCareer, type LoadStatus } from '../src/state/persist';
 import { initialCareerState, type CareerState } from '../src/state/store';
@@ -30,7 +31,7 @@ import type { ActiveBout } from '../src/career/bout';
 const STORAGE_KEY = 'cage:save';
 
 const player = { id: 'player-1', name: 'Test Fighter' } as unknown as Fighter;
-const bout = { index: 0, tactics: {}, momentOverrides: {}, roundsRevealed: 0 } as unknown as ActiveBout;
+const bout = { index: 0, tactics: {}, prompts: {}, roundsRevealed: 0 } as unknown as ActiveBout;
 
 const noCareer: CareerState = initialCareerState;
 const active: CareerState = { ...initialCareerState, seed: 's', player };
@@ -158,7 +159,7 @@ describe('§16.2 — a save this build cannot read reaches the discarded branch'
 
   // The loop spec says "a hand-written version-2 envelope". It is written by
   // hand exactly as specified — and version 2 is genuinely unreadable, because
-  // `SAVE_VERSION` has since moved to 10. That is the realistic shape of this
+  // `SAVE_VERSION` has since moved to 11. That is the realistic shape of this
   // failure: not a save from the future, but one from an older build a returning
   // player still has in their browser. The number is deliberately NOT imported
   // from persist.ts — a test that computed "some version that is not the current
@@ -251,7 +252,7 @@ describe('§16.3 row 1 — every branch offers a way forward', () => {
   // that drift" failure Loop 8.2 deleted the hub's branch to avoid, and it
   // would pass a test that only checked the link exists.
   it("offers a way to §9.3's three paths, on every branch", () => {
-    expect(source).toContain('#${NEW_RUN_ROUTE}');
+    expect(source.match(/<LinkButton to=\{NEW_RUN_ROUTE\}/g)).toHaveLength(2);
     // Rendered outside every `branch === ...` guard — a player mid-career can
     // start another run, because the control is now a link that commits nothing.
     expect(source).not.toMatch(/branch !== 'in-progress'/);
@@ -267,7 +268,8 @@ describe('§16.3 row 1 — every branch offers a way forward', () => {
   // trace"). A screen that caught the error and said nothing would pass every
   // other test in this file.
   it('explains a discarded save in prose, with no error object in sight', () => {
-    expect(source).toMatch(/could not be read/);
+    expect(source).toContain("t('title.discarded.body')");
+    expect(t('title.discarded.body')).toMatch(/não pôde ser lida/);
     expect(source).not.toMatch(/\.stack\b|console\.error/);
   });
 
@@ -277,16 +279,14 @@ describe('§16.3 row 1 — every branch offers a way forward', () => {
     expect(source).toMatch(/variant="medical"/);
   });
 
-  // The title is a File screen, not a Broadcast one — it is the cover of the
-  // document (§15.1). A register slip here is the first thing a player ever
-  // sees, so it is worth one line.
-  it('is in the File register', () => {
-    expect(source).toMatch(/register="file"/);
+  // M16: the title is the poster, lit like fight night, because the first person
+  // to see it does not have a file yet. The paperwork starts one tap later.
+  it('is in the Broadcast register', () => {
+    expect(source).toMatch(/register="broadcast"/);
   });
 
-  // Loop 8.1 handed forward 350 bytes of CSS raw headroom with four screens
-  // still to come. This screen spends none of it: no module, no new token.
-  it('introduces no CSS module of its own', () => {
-    expect(source).not.toMatch(/\.module\.css/);
+  it('explains the game to somebody who has never seen it, and folds that away for somebody who has', () => {
+    expect(source).toMatch(/<details class=\{styles\.how\} open=\{!hasCareer\}>/);
+    for (const step of [1, 2, 3, 4, 5] as const) expect(t(`title.how.${step}`).length).toBeGreaterThan(20);
   });
 });

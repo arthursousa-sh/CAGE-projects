@@ -212,16 +212,16 @@ describe('tactic trade-offs (DESIGN.md §6.7)', () => {
 
   it('protectLead trades offense for safety — A lands less, and is hit less', () => {
     const protectRuns = sweep('protectLead');
+    // Per round fought: a safer fight also lasts longer, and a raw count would
+    // measure that instead (M10 made it matter: fights reach the later rounds).
+    const perRound = (runs: FightResult[], id: string) =>
+      countStrikesBy(runs, id) / runs.reduce((sum, run) => sum + run.endRound, 0);
 
     // A throws/lands less (own striking penalty)...
-    expect(countStrikesBy(protectRuns, fighterA.id)).toBeLessThan(
-      countStrikesBy(balancedRuns, fighterA.id),
-    );
+    expect(perRound(protectRuns, fighterA.id)).toBeLessThan(perRound(balancedRuns, fighterA.id));
 
     // ...and is harder to hit (defense bonus), so B lands less too.
-    expect(countStrikesBy(protectRuns, fighterB.id)).toBeLessThan(
-      countStrikesBy(balancedRuns, fighterB.id),
-    );
+    expect(perRound(protectRuns, fighterB.id)).toBeLessThan(perRound(balancedRuns, fighterB.id));
   });
 
   it('headhunt trades accuracy for power — A lands less often but hits harder', () => {

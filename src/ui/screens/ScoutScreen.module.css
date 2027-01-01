@@ -1,0 +1,19 @@
+.reads {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.reads li {
+  display: grid;
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--mark);
+}
+
+.reads span,
+.note {
+  color: var(--text-soft);
+}
+
+.note {
+  margin-top: var(--sp-3);
+}

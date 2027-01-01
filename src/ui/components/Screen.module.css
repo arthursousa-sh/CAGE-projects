@@ -7,6 +7,10 @@
   min-height: 100dvh;
   background: var(--ground);
   color: var(--text);
+  /* A kicked portrait or a sliding corner may leave the page, never widen it:
+   * on a phone one pixel of sideways scroll moves every tap target. `clip` and
+   * not `hidden`, which would make this a scroller and unstick the action bar. */
+  overflow-x: clip;
   /* Loop 8.6: §16.3 row 12's `[Broadcast -> File]` hand-back, as a transition
    * rather than a cut. The aftermath screen mounts in the Broadcast register the
    * fight ended in and moves to the File a beat later, so the register boundary
@@ -97,8 +101,10 @@ button.back {
   text-align: left;
 }
 
-.back:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .back:hover {
+    text-decoration: underline;
+  }
 }
 
 .eyebrow {
@@ -137,9 +143,57 @@ button.back {
   margin-left: var(--sp-3);
 }
 
+/* M16: the next step stays on screen. A flex column pushes the bar to the
+ * bottom of a short page; sticky keeps it there on a long one. */
+.withAction .column {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: 0;
+}
+
+.withAction.document .column {
+  min-height: calc(100dvh - (2 * var(--sp-5)));
+}
+
+.action {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: grid;
+  gap: var(--sp-2);
+  margin: auto calc(-1 * var(--sp-3)) 0;
+  padding: var(--sp-3) var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 2px solid var(--text);
+}
+
+.reg-broadcast .action,
+.action:where(.reg-broadcast *) {
+  border-top-color: var(--mark);
+}
+
 @media (max-width: 480px) {
   .column {
-    padding: var(--sp-5) var(--sp-3) var(--sp-7);
+    padding: var(--sp-2) var(--sp-3) var(--sp-7);
+  }
+
+  .header {
+    margin-bottom: var(--sp-4);
+  }
+
+  .header::after {
+    margin-top: var(--sp-3);
+  }
+
+  .back {
+    margin-bottom: 0;
+    padding-block: var(--sp-3);
+  }
+
+  .eyebrow {
+    margin-bottom: var(--sp-1);
   }
 
   /* The desk margin is a luxury at 360px — the document goes full-bleed. */
@@ -147,11 +201,36 @@ button.back {
     padding: 0;
   }
 
-  .document .column {
+  .document .column,
+  .withAction.document .column {
     min-height: 100dvh;
   }
 
   .title {
     font-size: var(--t-5);
+  }
+}
+
+/* M14: a screen arrives. Paper is laid down; the arena fades up from black. One
+ * property pair each, and [data-rm] in index.css collapses both to nothing. */
+.document .column {
+  animation: lay 260ms var(--ease);
+}
+
+.root:not(.document) .column {
+  animation: lights 420ms var(--ease);
+}
+
+@keyframes lay {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
+
+@keyframes lights {
+  from {
+    filter: brightness(0.2);
+    opacity: 0;
   }
 }

@@ -1,197 +1,120 @@
-// TitleScreen.tsx — Loop 8.2: §16.3's four cold-open states.
-//
-// The game had no front door. `#/` rendered the career file, whose no-career
-// branch ("No active career.") was doing the work of a title screen by accident:
-// it was where a first-time player landed, where a returning player landed, and
-// where a player whose save had just been thrown away landed — with no way to
-// tell those three apart, because the screen could not see the difference.
-//
-// It can now. `sessionLoadStatus()` has been captured at hydration since Loop
-// 7.1 and displayed nowhere; session.ts says so in its own comment ("that screen
-// is Loop 8.2; until it exists this is recorded rather than displayed"). This is
-// the screen that reads it.
-//
-// The four branches (§16.3 row 1):
-//
-//   no save        — a first run. The three ways in, which until now were three
-//                    bare buttons on the career hub.
-//   in progress    — a save was restored. Continue, with the record and week it
-//                    is continuing from, so "continue" names what it resumes.
-//   finished       — the career ended. The card is the artifact; a new run is
-//                    the other branch. Continuing is not offered, because there
-//                    is nothing to continue.
-//   discarded      — a save existed and could not be read. §16.2: "a plain
-//                    explanation, not a stack trace." The player lost a career
-//                    and is owed a sentence about it in the register's voice.
-//
-// Loop 8.3 takes §9.3's three entry paths back off this screen. They were here
-// only because Loop 8.2 had nowhere else to put them when it deleted the hub's
-// no-career branch, and 8.2 said so in writing: "the title is temporarily where
-// a new run begins." `#/new` is where they live now, and the title links to it
-// — which is also what makes "start a new career" safe to offer to a player
-// with a live run, since a link commits nothing.
-//
-// Register is File throughout: the title is the cover of the document, not the
-// broadcast. It adds no CSS module of its own — Loop 8.1 handed forward that CSS
-// raw sits at 27.65/28KB with four screens still to come, so this screen is
-// built entirely from the existing kit (Screen, Sheet, FormRow, Button, Stamp)
-// and the two inline flex rows the hub already uses for a row of controls.
+// TitleScreen.tsx — §16.3 row 1, rebuilt at M16 for somebody who has never heard
+// of the game. What it is in two lines, the faces, one button; the rules are one
+// tap away and nobody has to read them to start. A player who is coming back
+// sees his own fighter instead.
 
-import type { JSX } from 'preact';
-
+import { isChampion } from '../../career/divisions';
+import { gearOf } from '../../career/persona';
+import { t } from '../../i18n';
+import { rankingText, recordText } from '../../i18n/content';
+import { NEW_RUN_ROUTE, TITLE_ROUTE } from '../../routes';
 import type { LoadStatus } from '../../state/persist';
-import { sessionLoadStatus } from '../../state/session';
-import { useCageStore } from '../../state/store';
-import { navigate } from '../../router';
-import { resolveRoute, HUB_ROUTE, NEW_RUN_ROUTE } from '../../routes';
-import { Button } from '../components/Button';
-import { FormRow } from '../components/FormRow';
+import { sessionLoadStatus, sessionSaves } from '../../state/session';
+import { useCageStore, type CareerState } from '../../state/store';
+import { Icon } from '../components/Icon';
+import { LinkButton } from '../components/LinkButton';
+import { NextStep } from '../components/NextStep';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
+import { Tag } from '../components/Tag';
+import { Portrait } from '../portrait/Portrait';
+import { faceWear } from '../portrait/wear';
+import { openSettingsFrom } from './SettingsScreen';
+import styles from './TitleScreen.module.css';
 
-/**
- * The row of controls every branch ends in — the hub's own idiom, not a new one.
- *
- * Typed explicitly because it is hoisted: written inline at the call site the
- * compiler infers `flexWrap` against `JSX.CSSProperties` and narrows it to the
- * literal union, but a bare `const` object widens it to `string` and stops
- * assigning. Every other inline style in the app is written at its call site,
- * which is why this is the only place that needs saying.
- */
-const ROW: JSX.CSSProperties = {
-  display: 'flex',
-  gap: 'var(--sp-3)',
-  flexWrap: 'wrap',
-  marginTop: 'var(--sp-3)',
-};
-
-/**
- * Which cold open to show. Derived from the career in the store plus the status
- * the session captured at hydration — never from the route, and never stored.
- *
- * Order matters: a discarded save leaves the store empty, so `discarded` has to
- * be tested before `no save`, or a dropped career would silently look like a
- * first run. That silent case is the one §16.2 singles out as owed an
- * explanation, and it is exactly the one the old screen could not express.
- */
+/** The four states a cold open can find. Pure, and told apart by the load status
+ *  rather than by the store: a discarded save and a first run both leave it
+ *  empty, and only one of them is owed a sentence. */
 export type TitleBranch = 'discarded' | 'finished' | 'in-progress' | 'no-save';
 
-export function titleBranch(
-  hasPlayer: boolean,
-  retired: boolean,
-  status: LoadStatus,
-): TitleBranch {
+export function titleBranch(hasPlayer: boolean, retired: boolean, status: LoadStatus): TitleBranch {
   if (!hasPlayer) return status === 'discarded' ? 'discarded' : 'no-save';
   return retired ? 'finished' : 'in-progress';
 }
 
+/** Two men who are nobody: the picture on the box. */
+const POSTER = [
+  { face: '421800304270', gear: { shorts: 1, gloves: 1 }, corner: 'red', turn: 1 },
+  { face: '134443122700', gear: { shorts: 2, gloves: 2 }, corner: 'blue', turn: -1 },
+] as const;
+
+const RULES = ['ladder', 'striking', 'film', 'recovery', 'card'] as const;
+
+function Saved({ career }: { career: CareerState }) {
+  const player = career.player!;
+  return (
+    <section class={styles.saved} aria-label={player.name}>
+      <Portrait
+        face={player.face} crop="bust" size="116px" stance={player.stance} gear={gearOf(player)}
+        wear={faceWear(player, player.record, career.fightHistory)} expression={career.retired ? 'neutral' : 'focused'}
+      />
+      <div>
+        <p class={styles.name}>{player.name}</p>
+        <p class={styles.record}>{recordText(player.record)}</p>
+        <p class={styles.tags}>
+          {career.retired && <Stamp>{t('title.closed.stamp')}</Stamp>}
+          {isChampion(career) ? <Tag tone="gold">{t('hub.champion')}</Tag> : <Tag>{rankingText(career.ranking)}</Tag>}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function TitleScreen() {
   const career = useCageStore((s) => s.career);
-  const status = sessionLoadStatus();
-
-  const branch = titleBranch(career.player !== null, career.retired, status);
-
-  /**
-   * Resume where the run actually is, not where it was left.
-   *
-   * §16.3's verify for this loop: "'continue' resumes at the correct screen via
-   * `resolveRoute`." Asking the resolver for the hub is what makes that true
-   * without this screen knowing anything about bouts — a career with an accepted
-   * bout resolves on to fight night, and one without stays at the hub. The
-   * alternative, a `career.activeBout ? '/fight' : '/hub'` here, would be a
-   * second copy of the rule §16.3 exists to have exactly one of.
-   */
-  function resume() {
-    navigate(resolveRoute(career, career.activeBout ? '/fight' : HUB_ROUTE));
-  }
-
-  const record = career.player?.record;
+  const branch = titleBranch(career.player !== null, career.retired, sessionLoadStatus());
+  const hasCareer = career.player !== null;
 
   return (
-    <Screen register="file" id="title-screen" eyebrow="Commission record" title="CAGE" plate="home">
+    <Screen
+      register="broadcast"
+      id="title-screen"
+      noStamp
+      action={hasCareer ? <NextStep /> : (
+        <LinkButton to={NEW_RUN_ROUTE} variant="primary" block>{t('title.start.first')}</LinkButton>
+      )}
+    >
+      <header class={styles.masthead}>
+        <h1 class={styles.title}>{t('title.name')}</h1>
+        <p class={styles.tagline}>{t('title.eyebrow')}</p>
+      </header>
+
       {branch === 'discarded' && (
-        // Not a stack trace, and not an apology either — the register is
-        // paperwork, so a lost save reads as a file that could not be produced.
-        // `medical` is the sheet §15.2 reserves for bad news.
-        <Sheet variant="medical" title="Previous file unreadable">
-          <p>
-            A saved career was found, but it could not be read — it was written by an
-            older version of the game, or it was damaged. It has been set aside, and a
-            new career will start clean.
-          </p>
-        </Sheet>
+        <Sheet variant="medical" title={t('title.discarded.title')}><p>{t('title.discarded.body')}</p></Sheet>
       )}
 
-      {branch === 'in-progress' && (
-        <Sheet title="Career in progress" caption={`Week ${career.week}`}>
-          <FormRow label="Fighter" value={career.player!.name} />
-          {record && (
-            <FormRow label="Record" value={`${record.wins}-${record.losses}-${record.draws}`} />
-          )}
-          <FormRow
-            label="Standing"
-            value={career.ranking === null ? 'Unranked' : `#${career.ranking}`}
-          />
-          <div style={ROW}>
-            <Button variant="primary" onClick={resume}>
-              {career.activeBout ? 'Back to the bout' : 'Continue career'}
-            </Button>
-            {/* §16.3 row 14: the card is legal with any career, not only a
-                finished one — mid-career it is the progress report. Offering it
-                here costs nothing and means the title is not a dead end for a
-                player who opened the game to look something up rather than
-                to play. */}
-            <a href="#/card">
-              <Button variant="ghost">Career card</Button>
-            </a>
+      {hasCareer ? <Saved career={career} /> : (
+        <>
+          <div class={styles.poster} aria-hidden="true">
+            {POSTER.map((man) => (
+              <div key={man.corner} class={styles.man}>
+                <Portrait face={man.face} crop="bust" size="100%" gear={man.gear} corner={man.corner} turn={man.turn} expression="focused" />
+              </div>
+            ))}
           </div>
-        </Sheet>
+          <p class={styles.pitch}>{t('title.pitch')}</p>
+        </>
       )}
 
-      {branch === 'finished' && (
-        <Sheet title="Career closed">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', flexWrap: 'wrap' }}>
-            <Stamp>Career over</Stamp>
-            {record && (
-              <span>
-                {career.player!.name} — {record.wins}-{record.losses}-{record.draws}
-              </span>
-            )}
-          </div>
-          <div style={ROW}>
-            <a href="#/card">
-              <Button variant="primary">View career card</Button>
-            </a>
-          </div>
-        </Sheet>
-      )}
+      <details class={styles.how} open={!hasCareer}>
+        <summary>{t('title.how')}</summary>
+        <ol>
+          {RULES.map((icon, i) => (
+            <li key={icon}>
+              <Icon name={icon} />
+              <span>{t(`title.how.${(i + 1) as 1 | 2 | 3 | 4 | 5}`)}</span>
+            </li>
+          ))}
+        </ol>
+      </details>
 
-      {/* §16.3 row 1's forward path, and since Loop 8.3 it is a LINK rather
-          than three buttons that each start a career on the spot.
-          
-          That change is what lets it render on every branch, including
-          `in-progress`. Loop 8.2 hid it there for a good reason — a "today's
-          prospect" button one click from a live career is a run destroyed by a
-          misclick, and the title is the screen a returning player lands on. A
-          link to `#/new` cannot destroy anything: nothing commits until the
-          player picks a path on the other side, and the way back is the back
-          path that screen is required to have. So the branch that most needs
-          protecting from an accident is also the one that no longer needs to
-          hide the door.
-          
-          The label is the only thing that still branches, because "new career"
-          and "start again" are different sentences to a player holding a live
-          run and one holding a card. */}
-      <Sheet title={branch === 'in-progress' ? 'Another run' : branch === 'no-save' ? 'New career' : 'Start again'}>
-        <div style={ROW}>
-          <a href={`#${NEW_RUN_ROUTE}`}>
-            <Button variant={branch === 'in-progress' ? 'ghost' : 'primary'}>
-              Start a new career
-            </Button>
-          </a>
-        </div>
-      </Sheet>
+      <nav class={styles.links}>
+        {hasCareer && <LinkButton to={NEW_RUN_ROUTE} block>{t('title.start')}</LinkButton>}
+        {hasCareer && !career.retired && <LinkButton to="/card" block>{t('title.card')}</LinkButton>}
+        <LinkButton to="/settings" block onClick={() => openSettingsFrom(TITLE_ROUTE)}>{t('title.settings')}</LinkButton>
+      </nav>
+      <p class={styles.saving}>{t(sessionSaves() ? 'title.saved' : 'title.unsaved')}</p>
     </Screen>
   );
 }

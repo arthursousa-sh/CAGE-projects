@@ -2,63 +2,133 @@
   "anchors": [
     {
       "id": "ironside-mma",
-      "name": "Ironside MMA",
-      "city": "Cleveland",
-      "country": "USA",
+      "name": "Galpão Norte",
+      "city": "Curitiba",
+      "country": "Brazil",
       "specialty": "grappling",
       "reputation": 64,
       "dues": 110
     },
     {
       "id": "golden-gate-boxing",
-      "name": "Golden Gate Boxing",
-      "city": "Oakland",
-      "country": "USA",
+      "name": "Nobre Arte do Cais",
+      "city": "Santos",
+      "country": "Brazil",
       "specialty": "striking",
       "reputation": 71,
       "dues": 145
     },
     {
       "id": "apex-grappling",
-      "name": "Apex Grappling Academy",
-      "city": "Torrance",
-      "country": "USA",
+      "name": "Casa do Triângulo",
+      "city": "Rio de Janeiro",
+      "country": "Brazil",
       "specialty": "grappling",
       "reputation": 78,
       "dues": 190
     },
     {
       "id": "neighborhood-gym",
-      "name": "Third Street Boxing Club",
-      "city": "Youngstown",
-      "country": "USA",
+      "name": "Boxe da Rua Três",
+      "city": "Recife",
+      "country": "Brazil",
       "specialty": "conditioning",
       "reputation": 38,
       "dues": 45
     }
   ],
   "namePartsA": [
-    "Ironbound", "Northgate", "Redline", "Anvil", "Foundry", "Crosstown",
-    "Harbourside", "Steelworks", "Lowland", "Riverbend", "Kestrel", "Union",
-    "Blackrock", "Nine Mile", "Longshore", "Overpass"
+    "Ponte Alta",
+    "Beira-Rio",
+    "Casa de Ferro",
+    "Farol",
+    "Três Marias",
+    "Vila Operária",
+    "Serra Azul",
+    "Mangue",
+    "Morro Verde",
+    "Estação Velha",
+    "Quilômetro Nove",
+    "Muralha",
+    "Água Fria",
+    "Pedra Lisa",
+    "Boca da Mata",
+    "Ladeira"
   ],
   "namePartsB": [
-    "Fight Club", "MMA", "Athletic Club", "Combat Academy", "Training Centre",
-    "Fight Team", "Martial Arts", "Gym"
+    "Fight Team",
+    "MMA",
+    "Artes Marciais",
+    "Clube de Luta",
+    "Centro de Treinamento",
+    "Team",
+    "Academia de Luta",
+    "Boxe e Solo"
   ],
   "cities": [
-    { "city": "Albuquerque", "country": "USA" },
-    { "city": "Coconut Creek", "country": "USA" },
-    { "city": "Denver", "country": "USA" },
-    { "city": "Sacramento", "country": "USA" },
-    { "city": "Rio de Janeiro", "country": "Brazil" },
-    { "city": "Curitiba", "country": "Brazil" },
-    { "city": "Belo Horizonte", "country": "Brazil" },
-    { "city": "Dublin", "country": "Ireland" },
-    { "city": "Cork", "country": "Ireland" },
-    { "city": "Tokyo", "country": "Japan" },
-    { "city": "Osaka", "country": "Japan" },
-    { "city": "Warsaw", "country": "Poland" },
-    { "city": "Krakow", "country": "Poland" }
+    {
+      "city": "Recife",
+      "country": "Brazil"
+    },
+    {
+      "city": "Salvador",
+      "country": "Brazil"
+    },
+    {
+      "city": "Fortaleza",
+      "country": "Brazil"
+    },
+    {
+      "city": "Manaus",
+      "country": "Brazil"
+    },
+    {
+      "city": "Belém",
+      "country": "Brazil"
+    },
+    {
+      "city": "Natal",
+      "country": "Brazil"
+    },
+    {
+      "city": "Belo Horizonte",
+      "country": "Brazil"
+    },
+    {
+      "city": "Curitiba",
+      "country": "Brazil"
+    },
+    {
+      "city": "Porto Alegre",
+      "country": "Brazil"
+    },
+    {
+      "city": "Goiânia",
+      "country": "Brazil"
+    },
+    {
+      "city": "Campinas",
+      "country": "Brazil"
+    },
+    {
+      "city": "Niterói",
+      "country": "Brazil"
+    },
+    {
+      "city": "Buenos Aires",
+      "country": "Argentina"
+    },
+    {
+      "city": "Lisboa",
+      "country": "Portugal"
+    },
+    {
+      "city": "Dublin",
+      "country": "Ireland"
+    },
+    {
+      "city": "Osaka",
+      "country": "Japan"
+    }
   ]
 }

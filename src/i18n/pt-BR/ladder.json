@@ -1,0 +1,18 @@
+{
+  "ladder.eyebrow": "{division}",
+  "ladder.title": "O ranking",
+  "ladder.never.body": "A carreira acabou sem você entrar no ranking.",
+  "ladder.unranked.body": "Você ainda não está no ranking. Vença uma luta para entrar: quanto mais alto o adversário, mais alta a porta.",
+  "ladder.champion": "Campeão",
+  "ladder.you": "Você",
+  "ladder.champion.you": "Você é o campeão",
+  "ladder.defences.zero": "Nenhuma defesa ainda",
+  "ladder.defences.one": "{count} defesa",
+  "ladder.defences.other": "{count} defesas",
+  "ladder.rival": "Rival",
+  "ladder.next": "Próxima luta",
+  "ladder.standing.one": "Você é o nº {rank}. No melhor caso, falta {count} vitória para chegar ao topo.",
+  "ladder.standing.other": "Você é o nº {rank}. No melhor caso, faltam {count} vitórias para chegar ao topo.",
+  "ladder.standing.first": "Você é o nº 1. A disputa de cinturão é sua por direito.",
+  "ladder.finished.body": "Você terminou como nº {rank}."
+}

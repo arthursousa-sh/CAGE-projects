@@ -1,0 +1,31 @@
+.scene {
+  margin-bottom: var(--sp-5);
+}
+
+.withFace {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.story {
+  margin-bottom: var(--sp-1);
+  color: var(--text-soft);
+}
+
+.prompt,
+.outcome {
+  font-size: var(--t-3);
+  line-height: 1.5;
+}
+
+.options {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.effect {
+  margin-top: var(--sp-3);
+  font-family: var(--font-mono);
+}

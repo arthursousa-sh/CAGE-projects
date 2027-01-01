@@ -11,14 +11,17 @@
 // game that grows with play, so `limit` exists to keep the hub's copy short —
 // the career card passes none and shows the lot.
 
+import { t, type MessageKey } from '../../i18n';
+import { methodName } from '../../i18n/content';
 import { Portrait } from '../portrait/Portrait';
+import { Tag } from './Tag';
 import type { LedgerEntry } from '../../career/ledger';
 import styles from './Ledger.module.css';
 
-const OUTCOME_LABEL: Record<LedgerEntry['outcome'], string> = {
-  win: 'W',
-  loss: 'L',
-  draw: 'D',
+const OUTCOME_LABEL: Record<LedgerEntry['outcome'], MessageKey> = {
+  win: 'app.ledger.win',
+  loss: 'app.ledger.loss',
+  draw: 'app.ledger.draw',
 };
 
 interface LedgerProps {
@@ -29,7 +32,7 @@ interface LedgerProps {
 
 export function Ledger({ entries, limit }: LedgerProps) {
   if (entries.length === 0) {
-    return <p class={styles.empty}>No fights on the record yet.</p>;
+    return <p class={styles.empty}>{t('app.ledger.empty')}</p>;
   }
 
   // Newest first — a player reading their own file starts at the last thing
@@ -41,13 +44,13 @@ export function Ledger({ entries, limit }: LedgerProps) {
       {shown.map(({ summary, index, outcome }) => (
         <li key={index} class={styles.row}>
           <span class={[styles.result, styles[outcome]].filter(Boolean).join(' ')}>
-            {OUTCOME_LABEL[outcome]}
+            {t(OUTCOME_LABEL[outcome])}
           </span>
           <span class={styles.face}>
             {/* The opponent's face as it was, from the stored FaceCode. No wear
                 is applied: wear is derived from a career's own history (§15.4)
                 and this is somebody else's career. */}
-            <Portrait face={summary.opponentFaceCode} size="32px" />
+            <Portrait face={summary.opponentFaceCode} size="44px" />
           </span>
           <span class={styles.who}>
             <span class={styles.name}>{summary.opponentName}</span>
@@ -55,8 +58,11 @@ export function Ledger({ entries, limit }: LedgerProps) {
               <span class={styles.nickname}>“{summary.opponentNickname}”</span>
             )}
             <span class={styles.method}>
-              {summary.method} · R{summary.endRound}
+              {methodName(summary.method)} · {t('app.ledger.round', { n: summary.endRound })}
             </span>
+            {summary.stakes && summary.stakes !== 'regular' && (
+              <Tag tone={summary.title === 'won' || summary.title === 'defended' ? 'gold' : 'plain'}>{t(`content.stakes.${summary.stakes}`)}</Tag>
+            )}
           </span>
           {summary.headline && <span class={styles.headline}>{summary.headline}</span>}
         </li>

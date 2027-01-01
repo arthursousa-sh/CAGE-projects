@@ -1,0 +1,25 @@
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  background: var(--surface-alt);
+  border-left: 4px solid var(--mark-alt);
+}
+
+.root p {
+  flex: 1;
+}
+
+.close {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-control);
+  background: none;
+  font-size: var(--t-2);
+  font-weight: 600;
+  cursor: pointer;
+}

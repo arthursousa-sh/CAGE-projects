@@ -17,8 +17,6 @@
 // Paths rather than <rect> throughout, and short hex where it is exact: the sprite
 // carries a 1.5KB budget and a field is 21 bytes as a path against 29 as a rect.
 
-import { FaceSprite } from '../portrait/FaceSprite';
-import { WearSprite } from '../portrait/WearSprite';
 import { PlateSprite } from './PlateSprite';
 import styles from './Sprite.module.css';
 
@@ -26,8 +24,6 @@ export function Sprite() {
   return (
     <svg class={styles.sprite} aria-hidden="true">
       <defs>
-        <FaceSprite />
-        <WearSprite />
         <PlateSprite />
         <symbol id="flag-brazil" viewBox="0 0 24 18">
           <path fill="#009B3A" d="M0 0h24v18H0z" />
@@ -60,6 +56,32 @@ export function Sprite() {
         {/* The explicit fallback §15.5 requires for the lab/fixture sentinels.
             currentColor, not a fixed grey, so it takes the register's secondary
             ink on paper and secondary bone on arena black from one symbol. */}
+        <symbol id="flag-argentina" viewBox="0 0 24 18">
+          <path fill="#74ACDF" d="M0 0h24v18H0z" />
+          <path fill="#fff" d="M0 6h24v6H0z" />
+          <circle cx="12" cy="9" r="1.9" fill="#F6B40E" />
+        </symbol>
+        <symbol id="flag-france" viewBox="0 0 24 18">
+          <path fill="#fff" d="M0 0h24v18H0z" />
+          <path fill="#0055A4" d="M0 0h8v18H0z" />
+          <path fill="#EF4135" d="M16 0h8v18h-8z" />
+        </symbol>
+        <symbol id="flag-mexico" viewBox="0 0 24 18">
+          <path fill="#fff" d="M0 0h24v18H0z" />
+          <path fill="#006847" d="M0 0h8v18H0z" />
+          <path fill="#CE1126" d="M16 0h8v18h-8z" />
+          <circle cx="12" cy="9" r="2" fill="#8C6A3F" />
+        </symbol>
+        <symbol id="flag-nigeria" viewBox="0 0 24 18">
+          <path fill="#fff" d="M0 0h24v18H0z" />
+          <path fill="#008751" d="M0 0h8v18H0zM16 0h8v18h-8z" />
+        </symbol>
+        <symbol id="flag-portugal" viewBox="0 0 24 18">
+          <path fill="#D80027" d="M0 0h24v18H0z" />
+          <path fill="#006600" d="M0 0h9.6v18H0z" />
+          <circle cx="9.6" cy="9" r="3.2" fill="#FFDA44" />
+          <circle cx="9.6" cy="9" r="1.6" fill="#D80027" />
+        </symbol>
         <symbol id="flag-neutral" viewBox="0 0 24 18">
           <path
             d="M-1 7 7-1M1 17 17 1M13 19 25 7"

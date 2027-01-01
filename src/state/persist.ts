@@ -2,6 +2,8 @@
 // convenience, never a hard dependency: a corrupt or missing save must fall
 // back to a clean restart, never throw.
 
+import { autoPersona, isStyle } from '../career/persona';
+import type { Fighter } from '../engine/types';
 import { CareerStateSchema } from './schema';
 import { initialCareerState, type CareerState } from './store';
 
@@ -40,7 +42,52 @@ const STORAGE_KEY = 'cage:save';
 // summaries have none of them, so FightSummarySchema rejects them — and a
 // silently emptied ledger would be worse than a discarded save, since the
 // player would think the careers they remember never happened.
-const SAVE_VERSION = 10;
+// Loop 9.12: ActiveBout gained tier, plans, cutWork and autoPrompts. A v10 bout
+// lacks them, and backfilling a guess would resume a different fight. Nothing
+// else about the career changed, so a v10 envelope still loads: its bout is
+// dropped (a bout is the only thing that cannot be rebuilt) and everything the
+// player earned — ledger, record, purse, gym — survives. Discarding the whole
+// career to fix one bout is the cost every bump above argued against.
+// M16 (spec §7): from here on a save MIGRATES. Everything M10-M13 added to the
+// career has a default in `CareerStateSchema`, so a version bump only needs a
+// step below for what a default cannot express.
+const SAVE_VERSION = 12;
+
+type RawCareer = Record<string, unknown>;
+
+/** What every fighter was called before version 12, in each language. */
+const PLACEHOLDERS = ['Your Fighter', 'Seu lutador'];
+
+/** Nobody could be named before, or had a move of his own. His seed gives him
+ *  both, the way it does for a fighter dealt at random. */
+function asSomebody(player: Fighter, seed: string): Fighter {
+  const style = isStyle(player.archetype) ? player.archetype : 'allrounder';
+  const { name, nickname, signature, gear, walkout } = autoPersona(seed, style, player.nationality);
+  return { signature, gear, walkout, ...player, ...(PLACEHOLDERS.includes(player.name) ? { name, nickname } : {}) };
+}
+
+/** One step per version, from the version named to the next one up. */
+const MIGRATIONS: Record<number, (career: RawCareer) => RawCareer> = {
+  10: (career) => ({ ...career, activeBout: null }),
+  // A v11 bout has no booking, so nobody can say what was signed for it. The
+  // division is the one he was already in, and #1 used to mean champion.
+  11: (career) => {
+    const player = career.player as Fighter | null | undefined;
+    const division = player?.weightClass ?? 'lightweight';
+    return {
+      ...career,
+      ...(player ? { player: asSomebody(player, String(career.seed)) } : {}),
+      activeBout: null,
+      homeDivision: division,
+      ...(career.ranking === 1
+        ? { belts: { [division]: { held: true, reigns: 1, defences: 0, champion: null } } }
+        : {}),
+    };
+  },
+};
+
+const OLDEST_VERSION = Math.min(...Object.keys(MIGRATIONS).map(Number));
+
 const DEBOUNCE_MS = 500;
 
 interface SaveEnvelope {
@@ -67,24 +114,39 @@ export interface LoadResult {
 
 let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-function defaultStorage(): Storage {
-  return window.localStorage;
+/**
+ * The browser's storage, or null where it refuses: a sandboxed frame, a browser
+ * with cookies turned off. Reading the property is what throws there. A career
+ * is then played without a save, and the title screen says so.
+ */
+export function deviceStorage(): Storage | null {
+  try {
+    const storage = window.localStorage;
+    storage.getItem(STORAGE_KEY);
+    return storage;
+  } catch {
+    return null;
+  }
 }
 
-function writeNow(career: CareerState, storage: Storage): void {
+function writeNow(career: CareerState, storage: Storage | null): void {
   const envelope: SaveEnvelope = { version: SAVE_VERSION, career };
-  storage.setItem(STORAGE_KEY, JSON.stringify(envelope));
+  try {
+    storage?.setItem(STORAGE_KEY, JSON.stringify(envelope));
+  } catch {
+    // Full or blocked: it costs the save, never the session.
+  }
 }
 
 // Debounced by default so rapid store updates (e.g. slider drags in camp
 // allocation) don't hit localStorage on every tick.
-export function saveCareer(career: CareerState, storage: Storage = defaultStorage()): void {
+export function saveCareer(career: CareerState, storage: Storage | null = deviceStorage()): void {
   if (debounceTimer !== undefined) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => writeNow(career, storage), DEBOUNCE_MS);
 }
 
 // Bypasses the debounce — for explicit "save now" actions or tests.
-export function saveCareerImmediate(career: CareerState, storage: Storage = defaultStorage()): void {
+export function saveCareerImmediate(career: CareerState, storage: Storage | null = deviceStorage()): void {
   if (debounceTimer !== undefined) {
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
@@ -96,8 +158,13 @@ export function saveCareerImmediate(career: CareerState, storage: Storage = defa
 // missing key, malformed JSON, schema mismatch, or an unknown save version —
 // and, since Loop 7.1, says which of those happened. The never-throws contract
 // and the clean-restart fallback are unchanged (§16.2).
-export function loadCareer(storage: Storage = defaultStorage()): LoadResult {
-  const raw = storage.getItem(STORAGE_KEY);
+export function loadCareer(storage: Storage | null = deviceStorage()): LoadResult {
+  let raw: string | null = null;
+  try {
+    raw = storage?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    // Refused, which is the same as having nothing.
+  }
   if (raw === null) return { career: initialCareerState, status: 'empty' };
 
   let parsed: unknown;
@@ -107,26 +174,33 @@ export function loadCareer(storage: Storage = defaultStorage()): LoadResult {
     return { career: initialCareerState, status: 'discarded' };
   }
 
+  if (typeof parsed !== 'object' || parsed === null || !('version' in parsed) || !('career' in parsed)) {
+    return { career: initialCareerState, status: 'discarded' };
+  }
+  const { version, career } = parsed as { version: unknown; career: unknown };
   if (
-    typeof parsed !== 'object' ||
-    parsed === null ||
-    !('version' in parsed) ||
-    !('career' in parsed) ||
-    (parsed as { version: unknown }).version !== SAVE_VERSION
+    typeof version !== 'number' || version < OLDEST_VERSION || version > SAVE_VERSION ||
+    !Number.isInteger(version) || typeof career !== 'object' || career === null
   ) {
     return { career: initialCareerState, status: 'discarded' };
   }
 
-  const result = CareerStateSchema.safeParse((parsed as SaveEnvelope).career);
+  let migrated = career as RawCareer;
+  for (let at = version; at < SAVE_VERSION; at++) migrated = MIGRATIONS[at](migrated);
+  const result = CareerStateSchema.safeParse(migrated);
   return result.success
     ? { career: result.data, status: 'loaded' }
     : { career: initialCareerState, status: 'discarded' };
 }
 
-export function clearCareer(storage: Storage = window.localStorage): void {
+export function clearCareer(storage: Storage | null = deviceStorage()): void {
   if (debounceTimer !== undefined) {
     clearTimeout(debounceTimer);
     debounceTimer = undefined;
   }
-  storage.removeItem(STORAGE_KEY);
+  try {
+    storage?.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing was kept there anyway.
+  }
 }

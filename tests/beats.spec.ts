@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightResult, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
+import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { answerPrompts, anotherAction, firstFourPlayed } from './support/prompts';
 import { archetypes } from '../src/content';
 import {
   BEAT_BUDGET_PER_ROUND,
@@ -33,8 +34,8 @@ function fighterFromArchetype(id: string, archetypeId: string): Fighter {
   };
 }
 
-/** One bout from the standard sample, with tactics and moments supplied. */
-function bout(n: number, overrides?: MomentOverrides): FightResult {
+/** One bout from the standard sample, with tactics and prompt answers supplied. */
+function bout(n: number, answer?: Parameters<typeof answerPrompts>[1]): FightResult {
   const ids = archetypes.map((entry) => entry.id);
   const a = fighterFromArchetype('a', ids[n % ids.length]);
   const b = fighterFromArchetype('b', ids[(n * 7 + 3) % ids.length]);
@@ -44,8 +45,10 @@ function bout(n: number, overrides?: MomentOverrides): FightResult {
     a: { cutQuality: 'clean', rounds },
     b: { cutQuality: 'clean', rounds },
   };
-  const moments: MomentOverrides = overrides ?? (n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 });
-  return simulateFight(a, b, tactics, mulberry32(n), moments);
+  const simulate = (prompts: PromptInputs) => simulateFight(a, b, tactics, mulberry32(n), { prompts });
+  if (answer) return answerPrompts(simulate, answer);
+  // Half the sample auto-resolves every prompt; the other half answers the first four.
+  return n % 2 === 0 ? simulate({}) : answerPrompts(simulate, firstFourPlayed);
 }
 
 const SAMPLE = 400;
@@ -65,17 +68,27 @@ function beatsByRound(beats: Beat[]): Map<number, Beat[]> {
 }
 
 describe('the budget (§16.6, re-measured in §16.6a)', () => {
-  it('mean beats per bout is 18–24', () => {
+  // M10 flattened how power pays, so a few more bouts reach the third round.
+  it('mean beats per bout is 18–25', () => {
     const mean = sample.reduce((sum, entry) => sum + entry.beats.length, 0) / SAMPLE;
     expect(mean, `mean was ${mean.toFixed(2)}`).toBeGreaterThanOrEqual(18);
-    expect(mean, `mean was ${mean.toFixed(2)}`).toBeLessThanOrEqual(24);
+    expect(mean, `mean was ${mean.toFixed(2)}`).toBeLessThanOrEqual(25);
   });
 
-  it('no round exceeds 7 beats', () => {
+  it('optional beats never take a round past 7 beats', () => {
     // The rule that forced the corner collapse. cornerCall fires once per
     // fighter, so it is always 0 or 2 per round; counting each as a beat puts
     // MANDATORY beats alone at 8 in 0.67% of rounds, and §16.6 says mandatory
     // beats always narrate. Collapsed, the two rules hold together.
+    //
+    // Loop 9.7 changed what the cap can promise. Each prompt is two mandatory
+    // beats (setup and outcome) and a main event's third round has three
+    // prompts, plus a hurt prompt whenever someone is rocked — so mandatory
+    // beats alone can exceed 7, and "mandatory always narrates" wins. What the
+    // budget still guarantees is that OPTIONAL beats only fill the slots left
+    // below 7 — save, since Loop 9.14, a notable line before each of the first
+    // two decisions, which has to be picked before the round's later mandatory
+    // beats are known. Re-pacing the broadcast around prompts is Loop 9.17's job.
     //
     // `open` and `decision` are excluded because they bracket the bout rather
     // than belonging to a round — the walkout is not part of round 1's action.
@@ -85,8 +98,9 @@ describe('the budget (§16.6, re-measured in §16.6a)', () => {
     for (const { beats } of sample) {
       const roundScoped = beats.filter((beat) => beat.kind !== 'open' && beat.kind !== 'decision');
       for (const [round, inRound] of beatsByRound(roundScoped)) {
+        const mandatory = inRound.filter((beat) => MANDATORY_KINDS.includes(beat.kind)).length;
         expect(inRound.length, `round ${round} had ${inRound.length} beats`).toBeLessThanOrEqual(
-          BEAT_BUDGET_PER_ROUND,
+          Math.max(BEAT_BUDGET_PER_ROUND, mandatory + 2),
         );
       }
     }
@@ -106,12 +120,15 @@ describe('the budget (§16.6, re-measured in §16.6a)', () => {
     // own output, so this cannot pass by agreeing with itself.
     for (const { result, beats } of sample) {
       const knockdowns = result.events.filter((event) => event.t === 'knockdown').length;
-      const moments = result.events.filter((event) => event.t === 'playerMoment').length;
+      const prompts = result.events.filter((event) => event.t === 'prompt').length;
+      const plans = result.events.filter((event) => event.t === 'gamePlan').length;
       const roundEnds = result.events.filter((event) => event.t === 'roundEnd').length;
       const finishes = result.events.filter((event) => event.t === 'finish').length;
 
       expect(beats.filter((beat) => beat.kind === 'rocked')).toHaveLength(knockdowns);
-      expect(beats.filter((beat) => beat.kind === 'moment')).toHaveLength(moments);
+      expect(beats.filter((beat) => beat.kind === 'promptSetup')).toHaveLength(prompts);
+      expect(beats.filter((beat) => beat.kind === 'promptOutcome')).toHaveLength(prompts);
+      expect(beats.filter((beat) => beat.kind === 'plan')).toHaveLength(plans);
       expect(beats.filter((beat) => beat.kind === 'roundEnd')).toHaveLength(roundEnds);
       expect(beats.filter((beat) => beat.kind === 'finish')).toHaveLength(finishes);
     }
@@ -221,9 +238,11 @@ describe('the prefix property (§16.6)', () => {
     let compared = 0;
 
     for (let n = 0; n < 60; n++) {
-      const base = bout(n, {});
-      // A different moment performance diverges the log at the first moment.
-      const diverged = bout(n, { 0: 1, 1: -1, 2: 1, 3: -1, 4: 1 });
+      const base = bout(n, () => null);
+      // A different action at the first prompts diverges the log at the first prompt.
+      const diverged = bout(n, (prompt) =>
+        prompt.index < 5 ? { action: anotherAction(prompt.situation, prompt.action), performance: 1 } : null,
+      );
 
       // Where do the two event logs first differ?
       const shared: number[] = [];
@@ -277,6 +296,30 @@ describe('the prefix property (§16.6)', () => {
           .map((beat) => ({ kind: beat.kind, round: beat.round, salience: beat.salience, facts: beat.facts }));
       expect(strip(partial)).toEqual(strip(full));
     }
+  });
+});
+
+describe('the prefix property across a prompt answer (Loop 9.14)', () => {
+  it('answering a prompt never rewrites a beat already shown', () => {
+    // Playback pauses on the setup beat, then re-simulates with the answer. The
+    // budget picks optional beats per round, so it must not let what happens
+    // AFTER the decision change which lines were kept before it.
+    let compared = 0;
+    for (let n = 0; n < 150; n++) {
+      const beats = extractBeats(bout(n, () => null));
+      for (const setup of beats.filter((beat) => beat.kind === 'promptSetup')) {
+        const answered = bout(n, (prompt) =>
+          prompt.index === setup.facts.index
+            ? { action: anotherAction(prompt.situation, prompt.action), performance: 1 }
+            : null,
+        );
+        const shown = setup.index + 1;
+        expect(extractBeats(answered).slice(0, shown), `bout ${n}, prompt ${setup.facts.index}`)
+          .toEqual(beats.slice(0, shown));
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(100);
   });
 });
 
@@ -348,6 +391,53 @@ describe('aggregation (§16.6, §16.6a)', () => {
     const seen = new Set(sample.flatMap(({ beats }) => beats.map((beat) => beat.kind)));
     for (const kind of MANDATORY_KINDS) {
       expect(seen.has(kind), `mandatory kind '${kind}' never fired in ${SAMPLE} bouts`).toBe(true);
+    }
+  });
+});
+
+describe('the facts the fight-night lines read (Loop 9.15)', () => {
+  const results = Array.from({ length: 120 }, (_, n) => bout(n));
+
+  it('a prompt setup carries the fight tier', () => {
+    const setup = (tier?: 'title') =>
+      extractBeats(results[0], tier).find((beat) => beat.kind === 'promptSetup')!;
+    expect(setup().facts.tier).toBe('main');
+    expect(setup('title').facts.tier).toBe('title');
+  });
+
+  it('a cut names who is cut and how badly', () => {
+    let seen = 0;
+    for (let n = 0; n < 600 && seen < 3; n++) {
+      const result = bout(n);
+      for (const beat of extractBeats(result).filter((b) => b.kind === 'cut')) {
+        const event = result.events[beat.throughEvent];
+        if (event.t !== 'cut') continue;
+        expect(beat.facts.who).toBe(event.who === 'a' ? 'a' : 'b');
+        expect(beat.facts.level).toBe(event.level);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('the corner beat says whether the plan changed at that break', () => {
+    const ids = archetypes.map((entry) => entry.id);
+    const rounds: Record<number, TacticId> = { 2: 'balanced', 3: 'balanced' };
+    const flags: Record<number, unknown>[] = [];
+    for (let n = 0; n < 40; n++) {
+      const a = fighterFromArchetype('a', ids[n % ids.length]);
+      const b = fighterFromArchetype('b', ids[(n + 1) % ids.length]);
+      const result = simulateFight(
+        a, b, { a: { cutQuality: 'clean', rounds }, b: { cutQuality: 'clean', rounds } }, mulberry32(n),
+        { plans: { a: { 1: 'pressure', 2: 'counter' } } },
+      );
+      const corners = extractBeats(result).filter((beat) => beat.kind === 'corner');
+      flags.push(Object.fromEntries(corners.map((beat) => [beat.round, beat.facts.planSwitch])));
+    }
+    expect(flags.some((f) => f[2] === true)).toBe(true);
+    for (const f of flags) {
+      if (2 in f) expect(f[2]).toBe(true);
+      if (3 in f) expect(f[3]).toBe(false);
     }
   });
 });

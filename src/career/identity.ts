@@ -9,7 +9,7 @@
 //    they are not in `Origin`, and inventing them makes the scout card
 //    decorative, "which is the exact failure this section exists to prevent."
 //    So DESCRIPTORS below is the whole vocabulary, every entry carries its own
-//    `test`, and adding a label without a predicate is not possible here.
+//    `test`, and the words the scout card prints live in content.descriptor.<id>.
 //
 // 2. `fightIQ` is fidelity, not a bonus (§6.6): "Implement IQ as the fidelity of
 //    information surfaced to the player, not as a hidden +X on rolls." A
@@ -45,8 +45,6 @@ export type DescriptorId =
 
 export interface Descriptor {
   id: DescriptorId;
-  /** What the scout card prints. */
-  label: string;
   /** The predicate. Every descriptor has one — see rule 1 above. */
   test: (attributes: Attributes) => boolean;
 }
@@ -60,25 +58,22 @@ export interface Descriptor {
 export const DESCRIPTORS: readonly Descriptor[] = Object.freeze([
   {
     id: 'pressure-striker',
-    label: 'Pressure striker',
     test: (a) => computePillars(a).striking >= 60 && a.power >= a.technique,
   },
   {
     id: 'technician',
-    label: 'Technician',
     test: (a) => a.technique >= 70 && a.technique - a.power >= 15,
   },
-  { id: 'chain-wrestler', label: 'Chain wrestler', test: (a) => a.wrestling >= 70 },
+  { id: 'chain-wrestler', test: (a) => a.wrestling >= 70 },
   {
     id: 'top-control-grinder',
-    label: 'Top-control grinder',
     test: (a) => a.groundControl >= 70 && a.groundControl > a.wrestling,
   },
-  { id: 'front-runner', label: 'Front-runner', test: (a) => a.cardio <= 50 && a.speed >= 60 },
-  { id: 'late-rounds-grinder', label: 'Late-rounds grinder', test: (a) => a.cardio >= 70 },
-  { id: 'granite', label: 'Granite', test: (a) => a.chin >= 75 },
-  { id: 'suspect-chin', label: 'Suspect chin', test: (a) => a.chin <= 45 },
-  { id: 'reads-the-fight', label: 'Reads the fight', test: (a) => a.fightIQ >= 70 },
+  { id: 'front-runner', test: (a) => a.cardio <= 50 && a.speed >= 60 },
+  { id: 'late-rounds-grinder', test: (a) => a.cardio >= 70 },
+  { id: 'granite', test: (a) => a.chin >= 75 },
+  { id: 'suspect-chin', test: (a) => a.chin <= 45 },
+  { id: 'reads-the-fight', test: (a) => a.fightIQ >= 70 },
 ]);
 
 /** Every descriptor this attribute set actually satisfies. The truth, before
@@ -119,7 +114,6 @@ function shuffled<T>(items: readonly T[], rng: RNG): T[] {
 
 export interface Tendency {
   id: DescriptorId;
-  label: string;
   /**
    * Whether the opponent actually satisfies this predicate.
    *
@@ -150,10 +144,10 @@ export function tendenciesFor(opponent: Fighter, playerFightIQ: number, rng: RNG
   const trueCount = Math.min(tier.count - tier.falseTendencies, satisfied.length);
   const picked: Tendency[] = satisfied
     .slice(0, trueCount)
-    .map((d) => ({ id: d.id, label: d.label, true: true }));
+    .map((d) => ({ id: d.id, true: true }));
 
   for (let i = 0; i < tier.falseTendencies && i < failed.length; i++) {
-    picked.push({ id: failed[i].id, label: failed[i].label, true: false });
+    picked.push({ id: failed[i].id, true: false });
   }
 
   // The false one must not be predictable by position — a player who learned
@@ -170,10 +164,10 @@ export function tendenciesFor(opponent: Fighter, playerFightIQ: number, rng: RNG
 // named constant and not in balance.json: nothing about it is balance, and a lab
 // run would have nothing to say about it.
 //
-// The pools are deliberately mundane — Overtime, The Landlord, Copper Bell. A
+// The pools are deliberately mundane — Hora Extra, O Síndico, Sino Seco. A
 // nickname has to survive being said in a commentary line six fights later
 // (§16.6), and it has to be nobody's. §13 forbids modelling real athletes, so
-// the whole product space of {adjective} x {noun} is checked against the
+// the whole product space of {noun} x {adjective} is checked against the
 // trademark denylist in CI (scripts/check-content.mjs) rather than trusted to
 // authoring discipline — the combinations are what a human author cannot hold
 // in their head.
@@ -181,8 +175,7 @@ export const NICKNAME_CHANCE = 0.65;
 
 const LEAN_MULTIPLIER = 3;
 
-interface NicknamePart {
-  word: string;
+interface Leaning {
   weight: number;
   archetypes?: string[];
   nationalities?: string[];
@@ -190,26 +183,26 @@ interface NicknamePart {
 
 /** Base weight, tripled for each of archetype and nationality it leans toward.
  *  A lean is a thumb on the scale, never a filter — see NicknameContentSchema. */
-function effectiveWeight(part: NicknamePart, archetype: string, nationality: string): number {
+function effectiveWeight(part: Leaning, archetype: string, nationality: string): number {
   let weight = part.weight;
   if (part.archetypes?.includes(archetype)) weight *= LEAN_MULTIPLIER;
   if (part.nationalities?.includes(nationality)) weight *= LEAN_MULTIPLIER;
   return weight;
 }
 
-function pickWeighted(
-  parts: readonly NicknamePart[],
+function pickWeighted<T extends Leaning>(
+  parts: readonly T[],
   archetype: string,
   nationality: string,
   rng: RNG,
-): string {
+): T {
   const total = parts.reduce((sum, part) => sum + effectiveWeight(part, archetype, nationality), 0);
   let roll = rng.next() * total;
   for (const part of parts) {
     roll -= effectiveWeight(part, archetype, nationality);
-    if (roll <= 0) return part.word;
+    if (roll <= 0) return part;
   }
-  return parts[parts.length - 1].word;
+  return parts[parts.length - 1];
 }
 
 /**
@@ -229,5 +222,5 @@ export function nicknameFor(rng: RNG, archetype: string, nationality: string): s
   const solo = pickWeighted(nicknames.standalone, archetype, nationality, rng);
 
   if (!assigned) return null;
-  return twoPart ? `${adjective} ${noun}` : solo;
+  return twoPart ? `${noun.text} ${adjective[noun.gender]}` : solo.text;
 }

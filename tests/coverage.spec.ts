@@ -25,8 +25,12 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightResult, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
-import { archetypes } from '../src/content';
+import type { Fighter, FightResult, FightTier, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { answerPrompts, firstFourPlayed } from './support/prompts';
+import { actions, archetypes, gamePlans as plans } from '../src/content';
+import { signaturesFor, WALKOUTS } from '../src/career/persona';
+import { actionName } from '../src/i18n/content';
+import type { FightStakes } from '../src/engine';
 import { loadNarration } from '../src/content/narration';
 import { extractBeats } from '../src/narration/beats';
 import { narrateBeats, predicateHolds } from '../src/narration/select';
@@ -52,7 +56,7 @@ const TACTIC_IDS: TacticId[] = ['pressPace', 'shootTakedowns', 'protectLead', 'h
 /** A corner beat with nothing notable about it — the base cell of §16.7's grid. */
 const NEUTRAL_SITUATION: CornerSituation = {
   round: 2, leader: 'even', ahead: false, behind: false,
-  decisive: false, tired: false, hurt: false, opponentHurt: false,
+  decisive: false, tired: false, hurt: false, opponentHurt: false, last: false,
 };
 
 const NAMED: FighterView = { name: 'Marcus Vance', nickname: 'The Anvil', gym: 'Ironside MMA', record: '12-3' };
@@ -73,7 +77,7 @@ function fighterFromArchetype(id: string, archetypeId: string): Fighter {
 
 function bout(n: number): FightResult {
   const ids = archetypes.map((entry) => entry.id);
-  const a = fighterFromArchetype('a', ids[n % ids.length]);
+  const a = { ...fighterFromArchetype('a', ids[n % ids.length]), signature: signatureFor(n) };
   const b = fighterFromArchetype('b', ids[(n * 7 + 3) % ids.length]);
   const rounds: Record<number, TacticId> = {};
   for (let round = 1; round <= 5; round++) rounds[round] = TACTIC_IDS[(n + round) % TACTIC_IDS.length];
@@ -81,11 +85,30 @@ function bout(n: number): FightResult {
     a: { cutQuality: 'clean', rounds },
     b: { cutQuality: 'clean', rounds: { ...rounds } },
   };
-  const moments: MomentOverrides = n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 };
-  return simulateFight(a, b, tactics, mulberry32(n), moments);
+  // Half the sample auto-resolves every prompt; the other half answers the first four.
+  // A third of the sample changes plan at the first break, so the mid-fight
+  // plan beat and the corner's plan switch are both exercised.
+  // Every plan is followed by somebody, the two that take a camp included (M10).
+  const plan = plans[n % plans.length].id;
+  const switches = n % 3 === 0 ? { a: { 1: plan, 2: 'counter' as const } } : undefined;
+  const simulate = (prompts: PromptInputs) =>
+    simulateFight(a, b, tactics, mulberry32(n), { prompts, plans: switches, tier: tierOf(n) });
+  if (n % 4 === 0) return simulate({});
+  // Half of the played ones throw the signature move whenever it is there (M11).
+  return answerPrompts(simulate, (prompt) => (n % 2 === 0 && prompt.signature
+    ? { action: a.signature, performance: prompt.index % 2 === 0 ? 1 : -1 }
+    : firstFourPlayed(prompt)));
 }
 
-const SAMPLE = 400;
+const SAMPLE = 1200;
+/** M12: what was at stake, and how he walked out, are facts the line picker reads. */
+const STAKES: readonly FightStakes[] = ['regular', 'title', 'regular', 'defence', 'regular', 'rematch', 'regular', 'trilogy'];
+function stakesFor(n: number): FightStakes { return STAKES[n % STAKES.length]; }
+function tierOf(n: number): FightTier { return ['title', 'defence'].includes(stakesFor(n)) ? 'title' : 'main'; }
+function signatureFor(n: number): string {
+  const own = signaturesFor(archetypes[n % archetypes.length].id);
+  return own[Math.floor(n / archetypes.length) % own.length].id;
+}
 
 /**
  * §16.7's corner speaks in the coach's temperament, and temperament is a
@@ -109,9 +132,10 @@ const temperamentFor = (n: number) => TEMPERAMENTS[n % TEMPERAMENTS.length];
  * supplies a distinct seed per bout; so does this.
  */
 const narrated = Array.from({ length: SAMPLE }, (_, n) => {
-  const beats = extractBeats(bout(n));
-  const facts = { temperament: temperamentFor(n) };
-  const lines = narrateBeats(beats, pool, { boutSeed: `bout-${n}`, a: NAMED, b: OTHER, facts });
+  const beats = extractBeats(bout(n), tierOf(n));
+  const facts = { temperament: temperamentFor(n), stakes: stakesFor(n), walkout: WALKOUTS[Math.floor(n / 8) % WALKOUTS.length] };
+  const a = { ...NAMED, signature: actionName(signatureFor(n)).toLowerCase() };
+  const lines = narrateBeats(beats, pool, { boutSeed: `bout-${n}`, a, b: OTHER, facts });
   return { beats, lines, facts };
 });
 
@@ -120,7 +144,6 @@ const narrated = Array.from({ length: SAMPLE }, (_, n) => {
 /** The eight kinds Loop 7.13 authors, with §16.6's floors. */
 const ACTION_FLOORS: Partial<Record<BeatKind, number>> = {
   exchange: 40,
-  moment: 18,
   takedown: 14,
   stuffed: 12,
   rocked: 12,
@@ -160,19 +183,6 @@ describe("§16.6's coverage matrix — action beats (Loop 7.13)", () => {
     for (const line of linesOn('exchange').filter((line) => !line.id.startsWith('fallback-'))) {
       const clause = line.when?.ground;
       expect(clause, `exchange line '${line.id}' does not say whether it is a ground line`).toBeDefined();
-    }
-  });
-
-  it('moment carries at least 3 lines per kind x outcome', () => {
-    for (const momentKind of ['scramble', 'submissionEscape', 'finishingSequence']) {
-      for (const outcome of ['success', 'fail']) {
-        const lines = linesOn('moment').filter(
-          (line) =>
-            line.when?.momentKind && 'eq' in line.when.momentKind && line.when.momentKind.eq === momentKind &&
-            line.when?.outcome && 'eq' in line.when.outcome && line.when.outcome.eq === outcome,
-        );
-        expect(lines.length, `moment/${momentKind}/${outcome} has ${lines.length}`).toBeGreaterThanOrEqual(3);
-      }
     }
   });
 
@@ -289,6 +299,74 @@ describe("§16.6's coverage matrix — frame beats and the corner (Loop 7.14)", 
   });
 });
 
+// --- Loop 9.15: the fight-night beats ----------------------------------------
+
+const authored = (kind: BeatKind) => linesOn(kind).filter((line) => !line.id.startsWith('fallback-'));
+const eq = (line: NarrationLine, fact: string, value: string | boolean) => {
+  const clause = line.when?.[fact];
+  return !!clause && 'eq' in clause && clause.eq === value;
+};
+
+describe("the coverage matrix — plan, prompts, cuts and corner work (Loop 9.15)", () => {
+  it('has at least 2 plan lines per game plan', () => {
+    for (const plan of plans) {
+      const count = authored('plan').filter((line) => eq(line, 'planId', plan.id)).length;
+      expect(count, `plan/${plan.id}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('has at least 3 setup lines per situation', () => {
+    for (const situation of new Set(actions.map((action) => action.situation))) {
+      const count = authored('promptSetup').filter((line) => eq(line, 'situation', situation)).length;
+      expect(count, `promptSetup/${situation}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('has outcome lines for every action: 2 per result with a gesture, 1 without', () => {
+    for (const action of actions) {
+      const forAction = authored('promptOutcome').filter((line) => eq(line, 'action', action.id));
+      if (action.gesture === 'none') {
+        expect(forAction.length, `promptOutcome/${action.id}`).toBeGreaterThanOrEqual(1);
+        continue;
+      }
+      for (const outcome of ['success', 'fail']) {
+        const count = forAction.filter((line) => eq(line, 'outcome', outcome)).length;
+        expect(count, `promptOutcome/${action.id}/${outcome}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('M12: a title, a defence, a rematch and a trilogy each open their own way', () => {
+    for (const stakes of ['title', 'defence', 'rematch', 'trilogy']) {
+      expect(authored('open').filter((line) => eq(line, 'stakes', stakes)).length, stakes).toBeGreaterThanOrEqual(3);
+    }
+    for (const stakes of ['title', 'defence']) {
+      for (const side of ['a', 'b']) {
+        expect(authored('finish').filter((line) => eq(line, 'stakes', stakes) && eq(line, 'side', side)).length, `${stakes}/${side}`).toBeGreaterThanOrEqual(2);
+        expect(authored('decision').filter((line) => eq(line, 'stakes', stakes) && eq(line, 'winner', side)).length, `${stakes}/${side}`).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+
+  it('M11: every entrance gets described, and the signature move has a name on air', () => {
+    for (const walkout of WALKOUTS) {
+      expect(authored('open').filter((line) => eq(line, 'walkout', walkout)).length, walkout).toBeGreaterThanOrEqual(2);
+    }
+    const named = pool.filter((line) => slotsIn(line.text).includes('SIG'));
+    expect(named.length).toBeGreaterThanOrEqual(4);
+    for (const line of named) expect(line.tags, line.id).toContain('needsSignature');
+  });
+
+  it('has at least 6 cut lines and 4 corner lines for working a cut', () => {
+    expect(authored('cut').length).toBeGreaterThanOrEqual(6);
+    expect(authored('corner').filter((line) => eq(line, 'workCut', true)).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps at least the 204 lines §16.6 started from', () => {
+    expect(pool.length).toBeGreaterThanOrEqual(204);
+  });
+});
+
 // --- predicates and reachability ---------------------------------------------
 
 describe('every line is one a real bout can actually reach', () => {
@@ -336,7 +414,7 @@ describe('every line is one a real bout can actually reach', () => {
     }
   });
 
-  it('every authored line is reached at least once across 400 bouts', () => {
+  it('every authored line is reached at least once across the sample', () => {
     // A floor of 40 containing lines the selector can never pick is not a floor
     // of 40. Both fighters here are fully named, so the nickname- and gym-gated
     // lines are eligible; a line still unreached is one whose predicate never
@@ -437,7 +515,8 @@ describe('what a bout sounds like', () => {
     // narrated from the unconditional fallback, which is by definition allowed
     // to repeat. 7.14 landed those pools, so the scoping is gone and this now
     // covers every line a bout can fire.
-    for (const [n, { lines }] of narrated.entries()) {
+    for (const [n, entry] of narrated.entries()) {
+      const lines = entry.lines;
       const seen = new Set<string>();
       for (const line of lines) {
         expect(seen.has(line.lineId), `bout ${n} repeated line '${line.lineId}'`).toBe(false);

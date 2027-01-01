@@ -12,6 +12,7 @@ import type { ComponentChildren } from 'preact';
 import { ScenePlate } from './ScenePlate';
 import { Stamp } from './Stamp';
 import type { ScenePlateName } from '../sprite/scenePlates';
+import { formatDate, t } from '../../i18n';
 import { isDailySeed } from '../../career/daily';
 import { useCageStore } from '../../state/store';
 import styles from './Screen.module.css';
@@ -65,6 +66,8 @@ interface ScreenProps {
    * makes forgetting impossible.
    */
   noStamp?: boolean;
+  /** M16: the one thing to do next, held in reach of a thumb. */
+  action?: ComponentChildren;
   children: ComponentChildren;
 }
 
@@ -97,7 +100,7 @@ function useDailyStamp(register: Register, noStamp: boolean | undefined): string
   return isDailySeed(seed) ? seed : null;
 }
 
-export function Screen({ register, id, eyebrow, title, wide, plate, back, noStamp, children }: ScreenProps) {
+export function Screen({ register, id, eyebrow, title, wide, plate, back, noStamp, action, children }: ScreenProps) {
   const dailyDate = useDailyStamp(register, noStamp);
 
   const classes = [
@@ -107,6 +110,7 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, noStam
     // figures on arena black — no document, the ground goes edge to edge.
     register === 'file' ? styles.document : '',
     wide ? styles.wide : '',
+    action ? styles.withAction : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -128,7 +132,7 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, noStam
                 unrotated and in the mono voice, so the mark costs no new CSS. */}
             {dailyDate && (
               <span class={styles.stamp}>
-                <Stamp flat>DAILY · {dailyDate}</Stamp>
+                <Stamp flat>{t('app.daily', { date: formatDate(dailyDate) })}</Stamp>
               </span>
             )}
             {/* Above the eyebrow, in the mono administrative voice: on a filed
@@ -149,6 +153,7 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, noStam
           </header>
         )}
         {children}
+        {action && <div class={styles.action}>{action}</div>}
       </div>
     </div>
   );

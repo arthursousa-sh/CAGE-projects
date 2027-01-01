@@ -27,7 +27,7 @@ import type { ActiveBout } from '../src/career/bout';
 /** A fighter is a precondition, not the subject — only its existence matters to
  *  the route table, so this is the smallest thing that satisfies the type. */
 const player = { id: 'player-1', name: 'Test Fighter' } as unknown as Fighter;
-const bout = { index: 0, tactics: {}, momentOverrides: {}, roundsRevealed: 0 } as unknown as ActiveBout;
+const bout = { index: 0, tactics: {}, prompts: {}, roundsRevealed: 0 } as unknown as ActiveBout;
 
 const noCareer: CareerState = initialCareerState;
 const active: CareerState = { ...initialCareerState, seed: 's', player };
@@ -109,6 +109,13 @@ const CASES: Case[] = [
   { what: 'card with no career -> title', career: noCareer, requested: '/card', expected: TITLE_ROUTE },
 
   // Row 16 and the component kit — hidden, typed, always legal.
+  // Row 15 — settings, "always legal" (Loop 8.8). Preferences need no career,
+  // and a bout in progress does not make them illegal — only unreachable by
+  // link, because fight night has no back path.
+  { what: 'settings, no career', career: noCareer, requested: '/settings', expected: '/settings' },
+  { what: 'settings, live career', career: active, requested: '/settings', expected: '/settings' },
+  { what: 'settings, retired', career: retired, requested: '/settings', expected: '/settings' },
+  { what: 'settings, in a bout', career: inBout, requested: '/settings', expected: '/settings' },
   { what: 'lab, no career', career: noCareer, requested: '/lab', expected: '/lab' },
   { what: 'lab, live career', career: active, requested: '/lab', expected: '/lab' },
   { what: 'kit, no career', career: noCareer, requested: '/kit', expected: '/kit' },
@@ -133,12 +140,10 @@ describe('resolveRoute — §16.3 route table', () => {
     ['/garbage', noCareer, TITLE_ROUTE],
     ['/garbage', active, TITLE_ROUTE],
     ['/garbage', retired, TITLE_ROUTE],
-    // Real §16.3 routes that do not exist yet — 8.8's. A route in the design
-    // but not in the table is as unknown as a typo, which is what stops a
-    // half-built screen from being linkable before it renders. `/life` was on
-    // this list until Loop 8.4 built it, `/offers` and `/scout/:i` until Loop
-    // 8.5, and `/ladder` until Loop 8.6; all four have real rows below now.
-    ['/settings', active, TITLE_ROUTE],
+    // §16.3 routes used to sit here until built — `/life` (8.4), `/offers` and
+    // `/scout/:i` (8.5), `/ladder` (8.6), `/settings` (8.8). All have real rows
+    // above now; the table has no unbuilt row left.
+    ['/settings/extra', active, TITLE_ROUTE],
     ['/camp/extra', active, TITLE_ROUTE],
     ['/life/extra', active, TITLE_ROUTE],
   ] as const)('unknown route %s resolves to the title, never to the hub by accident', (requested, career, expected) => {
@@ -221,19 +226,28 @@ describe('§16.3 — every screen has a way out', () => {
    *  Loop 8.2 onwards extend this list as §16.3's remaining rows are built. */
   const SCREENS: Array<{ file: string; why: string }> = [
     { file: 'ui/screens/NewRunScreen.tsx', why: '§16.3 row 2 — ← title' },
-    { file: 'ui/screens/CampScreen.tsx', why: '§16.3 row 7 — ← hub' },
+    { file: 'ui/screens/camp/WeekPlan.tsx', why: '§16.3 row 7 — ← hub' },
+    { file: 'ui/screens/camp/WeekResult.tsx', why: 'M10 — ← hub, and on to the next step' },
+    { file: 'ui/screens/camp/FightWeek.tsx', why: 'M10 — ← hub, or through the door' },
+    { file: 'ui/screens/OffersScreen.tsx', why: '§16.3 row 9 — ← hub' },
+    { file: 'ui/screens/ScoutScreen.tsx', why: '§16.3 row 10 — ← the slate' },
+    { file: 'ui/screens/LadderScreen.tsx', why: '§16.3 row 13 — ← hub' },
+    { file: 'ui/screens/StyleScreen.tsx', why: 'M11 — ← hub' },
+    { file: 'ui/screens/TeamScreen.tsx', why: 'M13 — ← hub' },
     { file: 'ui/screens/LifeScreen.tsx', why: '§16.3 row 8 — ← hub' },
     { file: 'ui/screens/CareerCardScreen.tsx', why: '§16.3 row 14 — ← hub; → title' },
     { file: 'ui/screens/RevealScreen.tsx', why: '§16.3 row 5 — ← re-roll the montage' },
     { file: 'ui/screens/ChargenWrapper.tsx', why: '§16.3 rows 3–4 — ← previous moment' },
     { file: 'ui/screens/AftermathScreen.tsx', why: '§16.3 row 12 — → hub' },
     { file: 'ui/screens/CareerScreen.tsx', why: '§16.3 row 6 — ← title, and the hub branches out' },
+    { file: 'ui/screens/SettingsScreen.tsx', why: '§16.3 row 15 — ← wherever it was opened from' },
     { file: 'lab/LabScreen.tsx', why: '§16.3 row 16 — ← title' },
     { file: 'ui/screens/KitScreen.tsx', why: 'not in §16.3, but a route is a route' },
   ];
 
-  /** `back={...}`, an `href` to another route, or an explicit back handler. */
-  const HAS_EXIT = /\bback=|href=\{?[`'"]#|onRedoMontage|onBeginCareer/;
+  /** `back={...}` or a `back:` in the shared shell, an `href` to another route,
+   *  or M16's one button that always knows what comes next. */
+  const HAS_EXIT = /\bback=|\bback:|href=\{?[`'"]#|<NextStep/;
 
   it.each(SCREENS)('$file has a back path ($why)', ({ file }) => {
     const source = readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf-8');
@@ -404,7 +418,7 @@ describe('a screen that fails to load is still a screen', () => {
     expect(component).toContain('register="file"');
     // The back path, and the retry that makes a transient failure recoverable.
     expect(component).toContain('HUB_ROUTE');
-    expect(component).toContain('Try again');
+    expect(component).toContain("t('app.error.retry')");
   });
 
   it('retries by RELOADING, because a failed import is cached', () => {
@@ -423,12 +437,12 @@ describe('a screen that fails to load is still a screen', () => {
     expect(component).not.toMatch(/setAttempt|\[route, attempt\]/);
   });
 
-  it('routes three PLAYER paths through it, which is why the above matters', () => {
+  it('routes five PLAYER paths through it, which is why the above matters', () => {
     // If this list ever shrinks back to developer surfaces the requirement
     // relaxes — and if it grows, the failure state has to keep up.
     const map = app.slice(app.indexOf('DEFERRED_SCREENS'), app.indexOf('function DeferredScreen'));
-    for (const route of ['/card', '/scout', '/ladder']) {
-      expect(map).toContain(`'${route}':`);
+    for (const key of ["'/card'", '[SCOUT_ROUTE]', '[LADDER_ROUTE]', '[STYLE_ROUTE]', '[TEAM_ROUTE]']) {
+      expect(map).toContain(`${key}:`);
     }
   });
 });

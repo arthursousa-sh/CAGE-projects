@@ -1,0 +1,36 @@
+.root {
+  display: inline-block;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  font-size: var(--t-1);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  background: transparent;
+}
+
+.good {
+  border-color: var(--won);
+  background: var(--won);
+  color: var(--on-outcome);
+}
+
+.bad {
+  border-color: var(--lost);
+  background: var(--lost);
+  color: var(--on-outcome);
+}
+
+.gold {
+  border-color: var(--belt-edge);
+  background: var(--belt);
+  color: var(--belt-ink);
+}
+
+.hot {
+  border-color: var(--strain);
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--strain);
+  padding-left: 10px;
+}

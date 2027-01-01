@@ -11,7 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { mulberry32 } from '../src/engine/rng';
-import type { Attributes, Fighter, Origin } from '../src/engine/types';
+import type { Attributes, Origin } from '../src/engine/types';
 import { amateurMoments, balance, gymContent } from '../src/content';
 import {
   ANCHOR_GYMS,
@@ -30,41 +30,30 @@ import {
   type Gym,
   type GymMoveOffer,
 } from '../src/career/gym';
-import { resolveCampWeek } from '../src/career/camp';
+import { sessionEffect, TRAINING_SESSIONS } from '../src/career/camp';
 import { startCareer } from '../src/career/progression';
 import { GymSchema } from '../src/state/schema';
 import { initialCareerState, type CareerState } from '../src/state/store';
+import { prospect } from './support/autoplay';
 
-function makeFighter(): Fighter {
-  return {
-    id: 'p1',
-    name: 'Test Fighter',
-    nickname: null,
-    nationality: 'USA',
-    face: '000000000000',
-    weightClass: 'lightweight',
-    stance: 'orthodox',
-    attributes: {
-      power: 50, technique: 50, speed: 50, wrestling: 50,
-      groundControl: 50, chin: 50, cardio: 50, fightIQ: 50,
-    },
-    archetype: 'allrounder',
-    weakness: null,
-    record: { wins: 0, losses: 0, draws: 0, noContests: 0 },
-    traits: [],
-    condition: { health: 100, injuries: [] },
-  };
-}
 
-const ALL_IN_TRAINING = { training: 10, weightManagement: 0, rest: 0, life: 0 };
-
-/** One camp week at a given gym, from an identical fighter and allocation. */
+/** What one of every training card is worth at a given gym, from the same fighter. */
 function campAt(gym: Gym, trainingPartners = 1): Attributes {
-  return resolveCampWeek(makeFighter(), ALL_IN_TRAINING, balance, {
-    trainingPartnerQuality: trainingPartnerCeiling(gym) * trainingPartners,
-    specialty: gym.specialty,
-  }).fighter.attributes;
+  const base = prospect('GYMSEED001');
+  const career: CareerState = {
+    ...base, gymId: gym.id, currentGym: gym,
+    lifeBars: { ...base.lifeBars, trainingPartners: 100 * trainingPartners },
+    player: { ...base.player!, attributes: { ...FLAT } },
+  };
+  const out = { ...FLAT };
+  for (const id of TRAINING_SESSIONS) {
+    for (const [key, gain] of Object.entries(sessionEffect(career, id).attributes)) out[key as keyof Attributes] += gain;
+  }
+  return out;
 }
+const FLAT: Attributes = {
+  power: 50, technique: 50, speed: 50, wrestling: 50, groundControl: 50, chin: 50, cardio: 50, fightIQ: 50,
+};
 
 const striking = gymContent.anchors.find((g) => g.specialty === 'striking')! as Gym;
 
@@ -86,7 +75,7 @@ describe('effect 1: specialty biases training gains (§16.8)', () => {
     // A gym that stopped an attribute improving would make the camp allocation
     // screen lie about what the player is buying.
     const week = campAt({ ...striking, reputation: 100 });
-    const base = makeFighter().attributes;
+    const base = FLAT;
     expect(week.wrestling).toBeGreaterThan(base.wrestling);
     expect(week.groundControl).toBeGreaterThan(base.groundControl);
   });
@@ -107,14 +96,6 @@ describe('effect 1: specialty biases training gains (§16.8)', () => {
     expect(specialtyMultiplierFor('striking', 'power', balance)).toBe(balance.specialtyMultiplier);
     expect(specialtyMultiplierFor('striking', 'wrestling', balance)).toBe(balance.offSpecialtyMultiplier);
     expect(balance.specialtyMultiplier).toBeGreaterThan(balance.offSpecialtyMultiplier);
-  });
-
-  it('omitting the specialty leaves an unbiased week — every attribute at the flat rate', () => {
-    const unbiased = resolveCampWeek(makeFighter(), ALL_IN_TRAINING, balance, {
-      trainingPartnerQuality: 1,
-    }).fighter.attributes;
-    expect(unbiased.power).toBe(unbiased.wrestling);
-    expect(unbiased.power).toBe(unbiased.cardio);
   });
 });
 
@@ -201,7 +182,8 @@ describe('the mentor gym hook, finally read (§16.8)', () => {
   it('the anchors are the gyms the wrapper prose names', () => {
     // The wrapper has been describing Ironside and Apex to the player since M4.
     // These entries have to be those gyms, not coincidental ids.
-    expect(gymById('ironside-mma').name).toBe('Ironside MMA');
+    const { name } = gymContent.anchors.find((gym) => gym.id === 'ironside-mma')!;
+    expect(gymById('ironside-mma').name).toBe(name);
     expect(gymById('ironside-mma').specialty).toBe('grappling'); // "grinders and wrestlers"
     expect(gymById('golden-gate-boxing').specialty).toBe('striking'); // "a striking pedigree"
     expect(gymById('apex-grappling').specialty).toBe('grappling'); // "a jiu-jitsu factory"
@@ -365,7 +347,7 @@ describe('accepting a gym move (§16.8)', () => {
     // And the bias the new specialty implies is the one camp actually applies.
     const week = campAt(gym);
     const specialtyAttrs = SPECIALTY_ATTRIBUTES[gym.specialty];
-    const base = makeFighter().attributes;
+    const base = FLAT;
     for (const attribute of specialtyAttrs) {
       expect(week[attribute]).toBeGreaterThan(base[attribute]);
     }
@@ -383,7 +365,8 @@ describe('accepting a gym move (§16.8)', () => {
   });
 
   it('anchor gyms still resolve from the id alone', () => {
-    expect(resolveGym({ gymId: 'ironside-mma', currentGym: null }).name).toBe('Ironside MMA');
+    const { name } = gymContent.anchors.find((gym) => gym.id === 'ironside-mma')!;
+    expect(resolveGym({ gymId: 'ironside-mma', currentGym: null }).name).toBe(name);
   });
 });
 

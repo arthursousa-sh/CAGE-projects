@@ -1,139 +1,105 @@
-// weekEvent.ts — Loop 8.4 (§16.3 row 8): the draw that puts §12's 60 events
-// into a career.
+// weekEvent.ts — Loop 8.4 (§16.3 row 8), reshaped at M10 and M13: which life
+// event this week asks about, if any, and what its cards say.
 //
-// `events.ts` has had `drawLifeEvent` and `resolveLifeEventChoice` since Loop
-// 4.5, and `daily.ts` has laid out an `eventDeckOrder` since Loop 5.1. Neither
-// reached a player: `drawLifeEvent` was called only by `buildDailySetup`, whose
-// order `CareerScreen` discarded, and `resolveLifeEventChoice` was called by
-// nothing at all. Sixty authored events, zero of them in the game. This module
-// is the missing middle — it decides WHICH event a given week shows, and it is
-// the only new decision the loop makes.
-//
-// PURE, and pure the way the rest of the career layer is pure: content pools
-// and the career come in as arguments, nothing reads a clock, and the draw for
-// week N is a function of `(seed, N)` rather than of the weeks before it.
+// Not every week asks. A week that does, asks once: `eventWeek` records the
+// answer, so leaving and coming back cannot draw a second event. Story chains
+// (M13) share the same weekly slot as the deck.
 
-import type { LifeEvent, LifeEventEffects, LifeEventOption } from '../state/schema';
+import { balance } from '../content';
+import { formatDecimal, formatMoney, formatNumber, t, type MessageKey } from '../i18n';
+import { attributeLabel } from '../i18n/content';
+import type { EventChain, LifeEvent, LifeEventEffects, LifeEventOption } from '../state/schema';
 import type { CareerState } from '../state/store';
-import { drawLifeEvent } from './events';
+import { castFor, withCast } from './cast';
 import { isDailySeed } from './daily';
+import { drawLifeEvent } from './events';
 import { careerRng } from './seed';
 
-/**
- * The event a given camp week shows, or null when the week is quiet.
- *
- * Two draws, one rule. §16.3 row 8's empty state is "deck exhausted → nothing
- * this week", and a null return is that state — the screen renders it rather
- * than the caller branching around it.
- *
- * **A daily run replays its precomputed order.** §11's contract is that
- * everyone on the same date gets the same run, and `buildDailySetup` already
- * lays the whole deck out in advance from the date string. Re-drawing here from
- * an `'event'` stream would produce a *different* deterministic order — still
- * reproducible, still wrong, because it would not be the order every other
- * player on that date is seeing. So a daily run indexes into the order it was
- * handed, and `deckOrder` is that hand-off.
- *
- * **A normal run draws from its own `'event'` stream.** §16.2 fixes the purpose
- * list and reserved `'event'` for exactly this; Loop 7.1 added it and nothing
- * had used it until now. Indexing by week rather than by draw count is what
- * makes it addressable: re-deriving week 9's event does not require having
- * drawn weeks 1 through 8, so a reload lands on the same event it left.
- *
- * @param career  the career the week belongs to — its seed and its seen-list
- * @param week    the week being resolved (the week the player just spent)
- * @param pool    the full authored event pool
- * @param deckOrder a daily run's precomputed ids, in order; ignored otherwise
- */
+export interface WeekEvent {
+  event: LifeEvent;
+  /** The chain this event belongs to, or null for a deck card. */
+  chain: string | null;
+}
+
+/** Cheap enough for the router: no deck needed to know whether to ask. */
+export function weekHasEvent(career: Pick<CareerState, 'seed' | 'week' | 'eventWeek' | 'retired' | 'player'>): boolean {
+  if (career.player === null || career.retired) return false;
+  if (career.week === 0 || career.eventWeek >= career.week) return false;
+  return careerRng(career.seed, 'event', career.week).next() < balance.events.chance;
+}
+
+/** The next chapter that is ready to be told, in a seeded order. */
+function readyChain(career: CareerState, chains: readonly EventChain[], roll: number): { chain: EventChain; step: number } | null {
+  const ready = chains.flatMap((chain) => {
+    const at = career.chains[chain.id];
+    const step = at?.step ?? 0;
+    if (step >= chain.events.length) return [];
+    if (at && career.week - at.week < balance.events.chainGapWeeks) return [];
+    return [{ chain, step }];
+  });
+  // A story under way comes before a new one starts.
+  const started = ready.filter((entry) => entry.step > 0);
+  const pool = started.length > 0 ? started : ready;
+  return pool.length === 0 ? null : pool[Math.floor(roll * pool.length)];
+}
+
 export function drawWeekEvent(
   career: CareerState,
-  week: number,
   pool: readonly LifeEvent[],
+  chains: readonly EventChain[],
+  /** §8.5: the daily's fixed deck, so a date asks everyone the same things. */
   deckOrder?: readonly string[],
-): LifeEvent | null {
-  if (pool.length === 0) return null;
-
+): WeekEvent | null {
+  if (!weekHasEvent(career) || pool.length === 0) return null;
+  const rng = careerRng(career.seed, 'event', career.week);
+  rng.next(); // spent by weekHasEvent
+  const wantsChain = rng.next() < balance.events.chainChance;
+  const next = readyChain(career, chains, rng.next());
+  const cast = castFor(career);
+  if (wantsChain && next) return { event: withCast(next.chain.events[next.step], cast), chain: next.chain.id };
   if (isDailySeed(career.seed) && deckOrder && deckOrder.length > 0) {
-    // The deck is a fixed sequence, so a week past its end is a quiet week
-    // rather than a wrap-around. `buildDailySetup` lays out one full pass of
-    // the pool by default — 60 events against a career of ~25 fights — so this
-    // is the honest end of a finite deck, not a limit a player will meet.
-    const id = deckOrder[week];
-    if (id === undefined) return null;
-    // An id the pool does not carry means the deck was built against different
-    // content. Falling back to a fresh draw would silently desync this player
-    // from everyone else on the date, which is the one thing a daily must not
-    // do; a quiet week is the honest answer.
-    return pool.find((event) => event.id === id) ?? null;
+    const id = deckOrder[career.week % deckOrder.length];
+    const event = pool.find((candidate) => candidate.id === id);
+    return event ? { event: withCast(event, cast), chain: null } : null;
   }
-
-  // `drawLifeEvent` already owns the no-repeat rule and the reshuffle when the
-  // seen-list has consumed the pool, so this does not re-implement either.
-  return drawLifeEvent(pool, career.seenEventIds, careerRng(career.seed, 'event', week)).event;
+  return { event: withCast(drawLifeEvent(pool, career.seenEventIds, rng).event, cast), chain: null };
 }
 
-/**
- * §16.3's `ChoiceCard` chip — "a labelled choice carrying a consequence chip",
- * and §16.7's word for what belongs on one: "the trade honestly".
- *
- * DERIVED from the option's own effects, never authored beside them. An
- * authored chip is a second source of truth for what a choice does, and the two
- * drift the moment a number is re-tuned — the player would be reading a promise
- * the fold no longer keeps. This reads the effects the fold will actually
- * apply, so a chip cannot be wrong about its own option.
- *
- * The channel names match the meters on camp and the hub exactly. A chip that
- * said "partner" while the bar said "Personal life" would be honest and still
- * unreadable.
- */
-const CHANNEL_LABELS: Record<string, string> = {
-  trainingPartners: 'Training partners',
-  partner: 'Personal life',
-  sponsors: 'Sponsors',
-  hype: 'Hype',
-  health: 'Health',
+const CHANNEL_LABELS: Record<string, MessageKey> = {
+  trainingPartners: 'life.bar.trainingPartners',
+  partner: 'life.bar.partner',
+  sponsors: 'life.bar.sponsors',
+  hype: 'life.bar.hype',
+  health: 'life.bar.health',
+  prep: 'life.bar.prep',
 };
 
-/** One effect channel, as it reads on a chip: "Sponsors +8". */
-function chipTerm(label: string, delta: number): string {
-  return `${label} ${delta > 0 ? '+' : '\u2212'}${Math.abs(delta)}`;
+const MINUS = '\u2212';
+
+function chipTerm(label: string, delta: number, format = formatNumber): string {
+  return `${label} ${delta > 0 ? '+' : MINUS}${format(Math.abs(delta))}`;
 }
 
-/**
- * Money is the one channel that is not a 0..100 bar, so it is not written like
- * one: a purse effect is currency, and `$1,200` reads as money where `+1200`
- * reads as a bar that has gone off the end of its scale.
- */
-function moneyTerm(delta: number): string {
-  const amount = `$${Math.abs(delta).toLocaleString('en-US')}`;
-  return delta > 0 ? `Purse +${amount}` : `Purse \u2212${amount}`;
-}
-
-/**
- * Every non-zero effect an option carries, in a fixed order.
- *
- * Fixed rather than object order because JSON key order is an authoring
- * accident: two events that both cost sponsors and pay purse should put those
- * terms in the same place on the card, or the player has to re-read the chip
- * every time instead of scanning it.
- *
- * An option with no effects at all returns "No change" rather than an empty
- * chip. §16.7's rule is that the cost is "always present, never hidden", and an
- * empty chip reads as a missing chip — as if the game declined to say.
- */
+/** What an option costs and gives, in the order the hub lists the same things. */
 export function consequenceChip(effects: LifeEventEffects): string {
   const terms: string[] = [];
   const bars = effects.lifeBars;
-  if (bars?.trainingPartners) terms.push(chipTerm(CHANNEL_LABELS.trainingPartners, bars.trainingPartners));
-  if (bars?.partner) terms.push(chipTerm(CHANNEL_LABELS.partner, bars.partner));
-  if (bars?.sponsors) terms.push(chipTerm(CHANNEL_LABELS.sponsors, bars.sponsors));
-  if (effects.hype) terms.push(chipTerm(CHANNEL_LABELS.hype, effects.hype));
-  if (effects.health) terms.push(chipTerm(CHANNEL_LABELS.health, effects.health));
-  if (effects.purse) terms.push(moneyTerm(effects.purse));
-  return terms.length > 0 ? terms.join(' \u00b7 ') : 'No change';
+  const label = (channel: string) => t(CHANNEL_LABELS[channel]);
+  if (bars?.trainingPartners) terms.push(chipTerm(label('trainingPartners'), bars.trainingPartners));
+  if (bars?.partner) terms.push(chipTerm(label('partner'), bars.partner));
+  if (bars?.sponsors) terms.push(chipTerm(label('sponsors'), bars.sponsors));
+  if (effects.hype) terms.push(chipTerm(label('hype'), effects.hype));
+  if (effects.health) terms.push(chipTerm(label('health'), effects.health));
+  for (const [id, delta] of Object.entries(effects.attributes ?? {})) {
+    if (delta) terms.push(chipTerm(attributeLabel(id), delta, Number.isInteger(delta) ? formatNumber : formatDecimal));
+  }
+  if (effects.prep) terms.push(chipTerm(label('prep'), effects.prep));
+  if (effects.purse) {
+    terms.push(`${t('life.bar.purse')} ${effects.purse > 0 ? '+' : MINUS}${formatMoney(Math.abs(effects.purse))}`);
+  }
+  return terms.length > 0 ? terms.join(' \u00b7 ') : t('life.noChange');
 }
 
-/** The chip for one option — the form the screen actually calls. */
 export function optionChip(option: LifeEventOption): string {
   return consequenceChip(option.effects);
 }

@@ -23,7 +23,7 @@ import {
 } from '../src/narration/types';
 import { loadNarration, resetNarrationCache, NarrationLoadError } from '../src/content/narration';
 
-const NARRATION_DIR = join(process.cwd(), 'src', 'content', 'narration');
+const NARRATION_DIR = join(process.cwd(), 'src', 'content', 'narration', 'pt-BR');
 
 /** A minimal valid line, for perturbing one field at a time. */
 function validLine(over: Partial<NarrationLine> = {}): Record<string, unknown> {
@@ -77,8 +77,10 @@ describe('the line schema (§16.6)', () => {
     expect(NarrationLineSchema.safeParse(validLine({ priority: -1 })).success).toBe(false);
   });
 
-  it('covers all thirteen beat kinds and nothing else', () => {
-    expect(BEAT_KINDS).toHaveLength(13);
+  it('covers all sixteen beat kinds and nothing else', () => {
+    // Thirteen until Loop 9.7, which retired `moment` and added `plan`,
+    // `promptSetup` and `promptOutcome`; Loop 9.8 added `cut`.
+    expect(BEAT_KINDS).toHaveLength(16);
     for (const kind of BEAT_KINDS) {
       expect(NarrationLineSchema.safeParse(validLine({ on: kind })).success, kind).toBe(true);
     }

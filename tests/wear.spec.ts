@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { faceWear, NO_WEAR } from '../src/ui/portrait/wear';
 import type { Fighter, FightSummary, Injury } from '../src/engine/types';
 import type { CareerRecord } from '../src/state/store';
+import { generateGym } from '../src/career/gym';
+import type { Offer } from '../src/career/offers';
 import { applyAftermath } from '../src/career/progression';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
@@ -88,6 +90,10 @@ describe('faceWear: noseBreak', () => {
     // with no test failure elsewhere to catch it.
     const player = fighter({ id: 'player', condition: { health: 100, injuries: [] } });
     const opponent = fighter({ id: 'opp' });
+    const offer: Offer = {
+      slot: 0, kind: 'regular', opponent, gym: generateGym(mulberry32(1), balance), purse: 5000, hypeReward: 5,
+      ranking: null, tier: 'prelim', weeksOut: 3,
+    };
     let sawNose = false;
     for (let seed = 1; seed <= 2000 && !sawNose; seed++) {
       const result = simulateFight(player, opponent, {}, mulberry32(seed));
@@ -95,7 +101,7 @@ describe('faceWear: noseBreak', () => {
         { ...initialCareerState, player },
         player,
         result,
-        { purse: 5000, hypeReward: 5 },
+        offer,
         { ...balance, injuryChanceOnWin: 1, injuryChanceOnLoss: 1 },
         mulberry32(seed),
       );

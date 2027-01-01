@@ -2,15 +2,17 @@ import { z } from 'zod';
 import type { Attributes, Fighter, Origin, FightResult } from '../engine/types';
 import type { CareerState } from './store';
 
+// M10: fractional. One camp session is worth about a point, and rounding each
+// one away is how the old camp lost whole weeks of training.
 export const AttributesSchema = z.object({
-  power: z.number().int().min(0).max(100),
-  technique: z.number().int().min(0).max(100),
-  speed: z.number().int().min(0).max(100),
-  wrestling: z.number().int().min(0).max(100),
-  groundControl: z.number().int().min(0).max(100),
-  chin: z.number().int().min(0).max(100),
-  cardio: z.number().int().min(0).max(100),
-  fightIQ: z.number().int().min(0).max(100),
+  power: z.number().min(0).max(100),
+  technique: z.number().min(0).max(100),
+  speed: z.number().min(0).max(100),
+  wrestling: z.number().min(0).max(100),
+  groundControl: z.number().min(0).max(100),
+  chin: z.number().min(0).max(100),
+  cardio: z.number().min(0).max(100),
+  fightIQ: z.number().min(0).max(100),
 }) satisfies z.ZodType<Attributes>;
 
 export const InjurySchema = z.object({
@@ -45,6 +47,9 @@ export const FighterSchema = z.object({
     health: z.number().min(0).max(100),
     injuries: z.array(InjurySchema),
   }),
+  signature: z.string().nullable().optional(),
+  gear: z.object({ shorts: z.number().int().min(0), gloves: z.number().int().min(0) }).optional(),
+  walkout: z.string().optional(),
 }) satisfies z.ZodType<Fighter>;
 
 export const OriginSchema = z.object({
@@ -60,6 +65,13 @@ export const OriginSchema = z.object({
 }) satisfies z.ZodType<Origin>;
 
 const FightMethodSchema = z.enum(['KO', 'TKO', 'SUB', 'UD', 'SD', 'MD', 'DRAW']);
+
+export const PromptSituationSchema = z.enum([
+  'feetOffence', 'feetDefence', 'takedownTheirs', 'takedownYours',
+  'groundTop', 'groundBottom', 'subTheirs', 'subYours', 'hurtYou', 'hurtThem',
+]);
+
+export const GamePlanIdSchema = z.enum(['groundEarly', 'distance', 'pressure', 'counter', 'wall', 'hunt']);
 
 export const FightEventSchema = z.discriminatedUnion('t', [
   z.object({
@@ -84,14 +96,21 @@ export const FightEventSchema = z.discriminatedUnion('t', [
     round: z.number().int(),
   }),
   z.object({ t: z.literal('cornerCall'), round: z.number().int(), tacticId: z.string() }),
+  z.object({ t: z.literal('gamePlan'), round: z.number().int(), who: z.string(), planId: GamePlanIdSchema }),
   z.object({
-    t: z.literal('playerMoment'),
+    t: z.literal('prompt'),
     round: z.number().int(),
     index: z.number().int().min(0),
-    kind: z.enum(['scramble', 'submissionEscape', 'finishingSequence']),
+    situation: PromptSituationSchema,
+    action: z.string(),
+    opponentAction: z.string(),
     outcome: z.enum(['success', 'fail']),
     played: z.boolean(),
+    self: z.object({ stamina: z.number(), hurt: z.boolean(), cut: z.number().int().min(0) }),
+    signature: z.literal(true).optional(),
   }),
+  z.object({ t: z.literal('cut'), round: z.number().int(), who: z.string(), level: z.number().int().min(1).max(3) }),
+  z.object({ t: z.literal('cutWork'), round: z.number().int(), who: z.string(), level: z.number().int().min(0).max(2) }),
   z.object({
     t: z.literal('roundEnd'),
     round: z.number().int(),
@@ -140,6 +159,9 @@ export const FightSummarySchema = z.object({
   opponentFaceCode: z.string().max(24),
   opponentNickname: z.string().max(40).nullable(),
   headline: z.string().max(140),
+  stakes: z.enum(['regular', 'title', 'defence', 'rematch', 'trilogy']).optional(),
+  title: z.enum(['won', 'lost', 'defended', 'missed']).optional(),
+  division: z.string().optional(),
 });
 
 export const FightResultSchema = z.object({
@@ -203,13 +225,76 @@ export const TacticIdSchema = z.enum([
   'pressPace', 'shootTakedowns', 'protectLead', 'headhunt', 'balanced',
 ]);
 
+const FightTierSchema = z.enum(['prelim', 'main', 'title']);
+
+export const OfferSchema = z.object({
+  slot: z.number().int().min(0),
+  kind: z.enum(['regular', 'title', 'defence', 'rematch', 'trilogy']),
+  opponent: FighterSchema,
+  gym: GymSchema,
+  purse: z.number().min(0),
+  hypeReward: z.number().min(0),
+  ranking: z.number().int().min(1).nullable(),
+  tier: FightTierSchema,
+  weeksOut: z.number().int().min(0),
+});
+
+export const SessionIdSchema = z.enum([
+  'striking', 'wrestling', 'jiujitsu', 'strength', 'roadwork', 'film', 'sparring', 'recovery', 'weight', 'life',
+]);
+
+/**
+ * M10-M13 additions. Every one has a default, so a career saved by M9 still
+ * loads: it becomes a standard-length run with nobody booked, no belts and no
+ * staff, which is exactly what it was.
+ */
+const careerAdditions = {
+  length: z.enum(['short', 'standard', 'long']).default('standard'),
+  homeDivision: z.string().default('lightweight'),
+  slate: z.number().int().min(0).default(0),
+  booking: z.object({
+    offer: OfferSchema,
+    weeksLeft: z.number().int().min(0),
+    prep: z.number().min(0).max(100),
+  }).nullable().default(null),
+  beaten: z.array(z.string()).default([]),
+  belts: z.record(z.string(), z.object({
+    held: z.boolean(),
+    reigns: z.number().int().min(0),
+    defences: z.number().int().min(0),
+    champion: FighterSchema.nullable(),
+  })).default({}),
+  grudge: z.object({
+    fighter: FighterSchema,
+    gym: GymSchema,
+    meetings: z.number().int().min(1),
+    wins: z.number().int().min(0),
+    losses: z.number().int().min(0),
+    draws: z.number().int().min(0),
+  }).nullable().default(null),
+  traitsUnlocked: z.array(z.string()).default([]),
+  staff: z.object({
+    coach: z.number().int().min(0),
+    physio: z.number().int().min(0),
+    nutrition: z.number().int().min(0),
+    partners: z.number().int().min(0),
+  }).default({ coach: 0, physio: 0, nutrition: 0, partners: 0 }),
+  deals: z.array(z.object({ id: z.string(), fightsLeft: z.number().int().min(0) })).default([]),
+  sparringRest: z.number().int().min(0).default(0),
+  lastWeekPlan: z.array(SessionIdSchema).default([]),
+  eventWeek: z.number().int().min(0).default(0),
+  chains: z.record(z.string(), z.object({
+    step: z.number().int().min(0),
+    week: z.number().int().min(0),
+  })).default({}),
+};
+
 export const CareerStateSchema = z.object({
   // §16.2. Empty is valid: initialCareerState carries no career to seed.
   seed: z.string(),
   player: FighterSchema.nullable(),
   origin: OriginSchema.nullable(),
   week: z.number().int().min(0),
-  energy: z.number(),
   purse: z.number(),
   hype: z.number().min(0).max(100),
   ranking: z.number().int().min(1).nullable(),
@@ -252,8 +337,19 @@ export const CareerStateSchema = z.object({
       // re-derived), and loads untouched. `SAVE_VERSION` stays at 10 because
       // bumping it would discard every one of those careers to fix a bout.
       slot: z.number().int().min(0),
+      // Loop 9.12 (SAVE_VERSION 11): the bout carries its tier, the player's
+      // plans, cut work, answered prompts and the prompts left on Automatico.
+      // All required — a v10 bout has none of them, so loadCareer drops a v10 bout
+      // (and keeps the career) rather than backfilling.
+      tier: z.enum(['prelim', 'main', 'title']),
+      plans: z.record(z.coerce.number().int(), GamePlanIdSchema),
       tactics: z.record(z.coerce.number().int(), TacticIdSchema),
-      momentOverrides: z.record(z.coerce.number().int(), z.number()),
+      cutWork: z.record(z.coerce.number().int(), z.boolean()),
+      prompts: z.record(
+        z.coerce.number().int(),
+        z.object({ action: z.string().min(1), performance: z.number().min(-1).max(1) }),
+      ),
+      autoPrompts: z.array(z.number().int().min(0)),
       roundsRevealed: z.number().int().min(0),
     })
     .nullable(),
@@ -269,6 +365,7 @@ export const CareerStateSchema = z.object({
   // the envelope validates and backfills.
   seenEventIds: z.array(z.string()).default([]),
   retired: z.boolean(),
+  ...careerAdditions,
 }) satisfies z.ZodType<CareerState>;
 
 // Content-file schemas (not part of the §4 data model, but validated at boot
@@ -347,7 +444,8 @@ export const PredicateSchema = z.record(z.string().min(1), PredicateClauseSchema
 
 export const BeatKindSchema = z.enum([
   'open', 'exchange', 'takedown', 'stuffed', 'ground', 'standup', 'submission',
-  'rocked', 'moment', 'corner', 'roundEnd', 'finish', 'decision',
+  'rocked', 'corner', 'roundEnd', 'finish', 'decision',
+  'plan', 'promptSetup', 'promptOutcome', 'cut',
 ]);
 
 export const NarrationVoiceSchema = z.enum(['pbp', 'colour']);
@@ -374,26 +472,40 @@ export const NarrationPoolSchema = z.object({
   lines: z.array(NarrationLineSchema).min(1),
 });
 
-// Loop 7.6 (§16.5): nickname pools. One entry is a word plus its base weight
+// Loop 7.6 (§16.5): nickname pools. One entry is a part plus its base weight
 // and, optionally, the archetypes and nationalities it leans toward — an entry
 // with neither is universal. Leaning is a weight multiplier rather than a
 // filter, so a Polish striker can still draw a Brazilian-flavoured word; the
 // pools would read as five separate games otherwise.
-export const NicknamePartSchema = z.object({
-  word: z.string().min(1),
+const nicknameLean = {
   weight: z.number().positive(),
   archetypes: z.array(z.string()).optional(),
   nationalities: z.array(z.string()).optional(),
+};
+
+// pt-BR (Loop 9.15): the noun comes first and the adjective agrees with its
+// grammatical gender ("Martelo Pesado", "Muralha Calada").
+export const NicknameNounSchema = z.object({
+  text: z.string().min(1),
+  gender: z.enum(['m', 'f']),
+  ...nicknameLean,
 });
+export const NicknameAdjectiveSchema = z.object({
+  m: z.string().min(1),
+  f: z.string().min(1),
+  ...nicknameLean,
+});
+export const NicknameStandaloneSchema = z.object({ text: z.string().min(1), ...nicknameLean });
 
 export const NicknameContentSchema = z.object({
-  /** Share of nicknamed fighters that get "{adjective} {noun}" rather than a
+  /** Share of nicknamed fighters that get "{noun} {adjective}" rather than a
    *  standalone. Not the assignment rate — that lives in identity.ts, because
    *  §16.5 states it as a design rule ("roughly 65%"), not a tuning knob. */
   twoPartChance: z.number().min(0).max(1),
-  adjectives: z.array(NicknamePartSchema).min(1),
-  nouns: z.array(NicknamePartSchema).min(1),
-  standalone: z.array(NicknamePartSchema).min(1),
+  order: z.literal('nounAdjective'),
+  adjectives: z.array(NicknameAdjectiveSchema).min(1),
+  nouns: z.array(NicknameNounSchema).min(1),
+  standalone: z.array(NicknameStandaloneSchema).min(1),
 });
 
 // The amateur wrapper's 6 formative moments (DESIGN.md §9.1). statDeltas is
@@ -452,6 +564,10 @@ export const LifeEventEffectsSchema = z.object({
   hype: z.number().optional(),
   purse: z.number().optional(),
   health: z.number().optional(),
+  /** M13: a story can teach something. Small, and printed on the chip. */
+  attributes: AttributesSchema.partial().optional(),
+  /** M13: preparation for a booked fight. Nothing without one. */
+  prep: z.number().optional(),
 });
 
 export const LifeEventOptionSchema = z.object({
@@ -485,6 +601,13 @@ export const LifeEventContentSchema = z
 
 // Loop 8.4: the effects alone, so `consequenceChip` can be a function of what a
 // choice does rather than of the option that carries it.
+/** M13: linked events. Each chain is told in order, across several camps. */
+export const EventChainsSchema = z.array(z.object({
+  id: z.string().min(1),
+  events: z.array(LifeEventSchema).min(2),
+})).min(1);
+
+export type EventChain = z.infer<typeof EventChainsSchema>[number];
 export type LifeEventEffects = z.infer<typeof LifeEventEffectsSchema>;
 export type LifeEventOption = z.infer<typeof LifeEventOptionSchema>;
 export type LifeEvent = z.infer<typeof LifeEventSchema>;
@@ -495,6 +618,86 @@ export const JudgeSchema = z.object({
   bias: JudgeBiasSchema,
   noise: z.number().min(0),
 });
+
+const TierBalanceSchema = z.object({
+  promptsPerRound: z.array(z.number().int().min(0)).min(1),
+  /** Damage, drain and finish chances per tick, against a three-round fight. */
+  pace: z.number().positive().max(1),
+});
+
+const CareerLengthBalance = z.object({
+  fights: z.number().int().min(1), step: z.number().int().min(1), strength: z.number().positive(),
+  /** How much one training session is worth: a shorter career grows faster. */
+  gain: z.number().positive(),
+});
+const gains = AttributesSchema.partial();
+
+/** M10-M13: the career layer's numbers, grouped by the module that reads them. */
+const careerBalance = {
+  prepBonus: z.number().min(0),
+  prepWindow: z.number().min(0).max(1),
+  traitSignatureWindow: z.number().min(0).max(1),
+  freshnessWeight: z.number().min(0).max(1),
+  signatureUses: z.number().int().min(0),
+  careerLengths: z.object({ short: CareerLengthBalance, standard: CareerLengthBalance, long: CareerLengthBalance }),
+  camp: z.object({
+    slots: z.number().int().min(1),
+    gains: z.object({
+      striking: gains, wrestling: gains, jiujitsu: gains, strength: gains, roadwork: gains, film: gains,
+    }),
+    restPerWeek: z.number().min(0),
+    softCap: z.number().min(0).max(99),
+    qualityFloor: z.number().min(0).max(1),
+    recovery: z.number().min(0),
+    weight: z.number().min(0),
+    life: z.number().min(0),
+    prepFilm: z.number().min(0),
+    prepFilmPerIQ: z.number().min(0),
+    prepSparring: z.number().min(0),
+    sparringBase: z.number().positive(),
+    sparringSwing: z.number().min(0),
+    sparringPrompts: z.number().int().min(3).max(5),
+    sparringInjury: z.number().min(0).max(1),
+    sparringInjuryWear: z.number().min(0),
+    sparringHealthCost: z.number().min(0),
+    sparringRestWeeks: z.number().int().min(0),
+  }),
+  offers: z.object({
+    weeks: z.array(z.number().int().min(2).max(8)).min(1),
+    shortNoticeWeeks: z.number().int().min(2),
+    shortNoticePurse: z.number().min(1),
+    shortNoticeHype: z.number().min(0),
+    declineHype: z.number().min(0),
+    titleWeeks: z.number().int().min(2),
+    titlePurse: z.number().min(1),
+    titleHype: z.number().min(0),
+    defenceWeeksMin: z.number().int().min(2),
+    defencePurse: z.number().min(1),
+    rematchWeeks: z.number().int().min(2),
+    rematchPurse: z.number().min(1),
+    rematchHype: z.number().min(0),
+    rematchGrowth: z.number().min(0),
+  }),
+  /** Points of average attribute that make a clear favourite, and a slight one. */
+  odds: z.object({ clear: z.number().positive(), slight: z.number().positive() }),
+  rankingDropUpset: z.number().int().min(1),
+  strength: z.object({ unranked: z.number(), entry: z.number(), contender: z.number(), champion: z.number(),
+    /** What each title defence adds to the next challenger. */
+    perDefence: z.number().min(0),
+  }),
+  division: z.object({
+    cutPerStep: z.number().min(0), powerPerStep: z.number().min(0), wrestlingPerStep: z.number().min(0),
+    championSeed: z.number().int().min(1),
+  }),
+  staff: z.object({
+    costs: z.array(z.number().min(0)).min(1),
+    coachAcuity: z.number().min(0), physioHealing: z.number().int().min(0), physioRecovery: z.number().min(0),
+    nutritionWeight: z.number().min(0), partnersGain: z.number().min(0),
+  }),
+  events: z.object({
+    chance: z.number().min(0).max(1), chainChance: z.number().min(0).max(1), chainGapWeeks: z.number().int().min(1),
+  }),
+};
 
 export const BalanceSchema = z.object({
   k: z.number(),
@@ -507,8 +710,19 @@ export const BalanceSchema = z.object({
   maxEquippedTraits: z.number().int(),
   fadedStaminaThreshold: z.number(),
   baseStrikeDamage: z.number(),
+  powerPivot: z.number().positive(),
+  powerCurve: z.number().min(0).max(1),
+  chinPivot: z.number().min(0).max(100),
+  chinToughness: z.number().min(0),
+  groundHold: z.number().min(0),
   dominantRoundThreshold: z.number(),
-  roundsPerFight: z.number().int().min(1),
+  tiers: z.object({
+    prelim: TierBalanceSchema,
+    main: TierBalanceSchema,
+    title: TierBalanceSchema,
+  }),
+  mainEventMaxRanking: z.number().int().min(1),
+  mainEventMinHype: z.number().min(0),
   ticksPerRound: z.number().int().min(1),
   ticksPerCheck: z.number().int().min(1),
   takedownAttemptChance: z.number().min(0).max(1),
@@ -527,22 +741,23 @@ export const BalanceSchema = z.object({
   protectLeadDefenseBonus: z.number(),
   headhuntPowerMultiplier: z.number().min(0),
   headhuntStrikingPenalty: z.number(),
-  maxMomentsPerFight: z.number().int().min(0),
-  momentTriggerChance: z.number().min(0).max(1),
-  kMoment: z.number(),
-  momentSuccessStrikingBonus: z.number(),
-  momentFailStrikingPenalty: z.number(),
-  momentSkillSwing: z.number().min(0),
+  kPrompt: z.number().positive(),
+  promptSkillSwing: z.number().min(0),
+  promptSubBonus: z.number(),
+  // Loop 9.8: cuts. A landed strike of at least cutMinDamage opens or worsens a
+  // cut with probability cutChance; each level takes cutDefencePenalty off the
+  // fighter's striking defence; the corner works a cut automatically from
+  // cutWorkAutoLevel.
+  cutMinDamage: z.number().min(0),
+  cutChance: z.number().min(0).max(1),
+  cutDefencePenalty: z.number().min(0),
+  cutWorkAutoLevel: z.number().int().min(1),
   weeklyDecay: z.object({
     partner: z.number(),
     hype: z.number(),
     sponsor: z.number(),
     trainingPartners: z.number(),
   }),
-  weeklyEnergyBudget: z.number().min(0),
-  trainingGainPerEnergy: z.number().min(0),
-  restRegenPerEnergy: z.number().min(0),
-  defaultTrainingPartnerQuality: z.number().min(0).max(1),
   // §16.8: a gym's specialty multiplies training gains on the attributes in its
   // group and damps them elsewhere.
   specialtyMultiplier: z.number().min(0),
@@ -557,8 +772,6 @@ export const BalanceSchema = z.object({
   purseWinBonus: z.number().min(0),
   hypeGainWin: z.number(),
   hypeLossLoss: z.number(),
-  rankingMoveOnWin: z.number().min(0),
-  rankingMoveOnLoss: z.number().min(0),
   unrankedEntryRanking: z.number().int().min(1),
   injuryChanceOnWin: z.number().min(0).max(1),
   injuryChanceOnLoss: z.number().min(0).max(1),
@@ -566,7 +779,6 @@ export const BalanceSchema = z.object({
   injurySeverityMax: z.number().min(0).max(100),
   injuryWeeksMin: z.number().int().min(0),
   injuryWeeksMax: z.number().int().min(0),
-  maxCareerFights: z.number().int().min(1),
   retirementHealthFloor: z.number().min(0).max(100),
   // Loop 8.7 (§8.3, §8.5): what a bout takes off `condition.health`, which is
   // what makes `retirementHealthFloor` a reachable ending rather than a branch
@@ -574,7 +786,108 @@ export const BalanceSchema = z.object({
   boutHealthCost: z.number().min(0).max(100),
   boutHealthCostPerKnockdown: z.number().min(0).max(100),
   boutHealthCostFinished: z.number().min(0).max(100),
-  lifeGainPerEnergy: z.number().min(0),
-  weightCutGainPerEnergy: z.number().min(0),
   cutQualityThreshold: z.number().min(0).max(100),
+  // Loop 9.10: gesture difficulty (src/fight/qte.ts).
+  ...careerBalance,
+  qte: z.object({
+    stateMult: z.object({
+      lowStaminaBelow: z.number(),
+      lowStamina: z.number().positive(),
+      hurt: z.number().positive(),
+      cutPerLevel: z.number().min(0),
+      firstTime: z.number().positive(),
+    }),
+    tap: z.object({
+      baseWidth: z.number(), statSlope: z.number(), oppSpeedSlope: z.number(),
+      periodMs: z.number().positive(), minWidth: z.number(), maxWidth: z.number(),
+      startMin: z.number(), startMax: z.number(), missScale: z.number().positive(),
+    }),
+    swipe: z.object({
+      baseWindowMs: z.number(), speedSlope: z.number(), iqWindowSlope: z.number(),
+      strikeMs: z.number(), iqTellSlope: z.number(), tellIqBase: z.number(),
+      minWindowMs: z.number(), maxWindowMs: z.number(),
+      minTellMs: z.number(), maxTellMs: z.number(),
+    }),
+    hold: z.object({
+      baseWidth: z.number(), statSlope: z.number(), chargeMs: z.number().positive(),
+      minWidth: z.number(), maxWidth: z.number(), startMin: z.number(), startMax: z.number(),
+    }),
+    mash: z.object({
+      baseTaps: z.number(), statSlope: z.number(), baseTimeMs: z.number().positive(),
+      staminaFloor: z.number(), staminaWeight: z.number(),
+      minTaps: z.number().int(), maxTaps: z.number().int(),
+    }),
+  }),
 });
+
+export const WindowModsSchema = z.object({
+  ticks: z.number().int().positive(),
+  ownStriking: z.number().optional(),
+  ownDefence: z.number().optional(),
+  power: z.number().positive().optional(),
+  drain: z.number().optional(),
+  takedownChance: z.number().min(0).max(1).optional(),
+  groundStriking: z.number().optional(),
+  control: z.number().optional(),
+  escape: z.number().optional(),
+}).strict();
+
+export const ActionDefSchema = z.object({
+  id: z.string().min(1),
+  situation: PromptSituationSchema,
+  gesture: z.enum(['tap', 'swipe', 'hold', 'mash', 'none']),
+  pillar: z.enum(['striking', 'grappling', 'durability', 'mind']),
+  base: z.number(),
+  immediate: z.enum([
+    'takedown', 'defendTakedown', 'escape', 'sub', 'defendSub', 'abandon', 'counterSub', 'reversal',
+  ]).optional(),
+  strikeOnSuccess: z.literal(true).optional(),
+  standOnSuccess: z.literal(true).optional(),
+  signature: z.array(z.string().min(1)).min(1).optional(),
+  onSuccess: WindowModsSchema,
+  onFail: WindowModsSchema,
+}).strict();
+
+export const ActionCatalogSchema = z.array(ActionDefSchema).min(1);
+
+export const GamePlanSchema = z.object({
+  id: GamePlanIdSchema,
+  tactics: z.array(TacticIdSchema).min(1),
+  defaults: z.object({
+    feetOffence: z.string().min(1), feetDefence: z.string().min(1),
+    takedownTheirs: z.string().min(1), takedownYours: z.string().min(1),
+    groundTop: z.string().min(1), groundBottom: z.string().min(1),
+    subTheirs: z.string().min(1), subYours: z.string().min(1),
+    hurtYou: z.string().min(1), hurtThem: z.string().min(1),
+  }).strict(),
+  fitsArchetypes: z.array(z.string().min(1)),
+  prep: z.number().min(0).max(100).optional(),
+  bonus: z.object({ situations: z.array(PromptSituationSchema).min(1), points: z.number() }).strict().optional(),
+}).strict();
+
+export const GamePlansSchema = z.array(GamePlanSchema).length(6);
+
+const MIN_SPONSORS = 6;
+
+/** M12: content/traits.json. The engine reads `effects`, the camp `attribute`. */
+export const TraitsSchema = z.array(z.object({
+  id: z.string().min(1),
+  attribute: z.enum(['power', 'technique', 'speed', 'wrestling', 'groundControl', 'chin', 'cardio', 'fightIQ']),
+  effects: z.object({
+    power: z.number().positive(), chin: z.number().positive(), drain: z.number().positive(),
+    cutChance: z.number().positive(), striking: z.number(), opening: z.number(),
+    takedown: z.number(), sub: z.number(), guard: z.number(),
+  }).partial().strict(),
+})).length(8);
+
+/** M13: content/sponsors.json. `colours` is a shorts colour the deal demands. */
+export const SponsorsSchema = z.array(z.object({
+  id: z.string().min(1),
+  minHype: z.number().min(0).max(100),
+  signing: z.number().min(0),
+  bonus: z.number().min(0),
+  condition: z.enum(['show', 'win', 'finish', 'streak', 'main']),
+  fights: z.number().int().min(1),
+  colours: z.number().int().min(0).optional(),
+})).min(MIN_SPONSORS);
+export type SponsorDef = z.infer<typeof SponsorsSchema>[number];

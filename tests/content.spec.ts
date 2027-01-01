@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AmateurContentSchema, AttributesSchema, BalanceSchema, LifeEventContentSchema } from '../src/state/schema';
 import { loadContent } from '../src/content/load';
-import { archetypes, attributeMeta, balance, amateurMoments, lifeEvents } from '../src/content';
+import { archetypes, attributeMeta, balance, amateurMoments } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
 
 const validAttributes = {
   power: 50,
@@ -47,11 +48,12 @@ describe('loadContent', () => {
 
 describe('real content fixtures', () => {
   it('balance.json validates and loads', () => {
-    // k stays at its Appendix A starting value; kFinish (and the other
-    // finish-related constants) were retuned in Loop 1.8 via the balance
-    // lab to hit the win-rate and finish-rate acceptance gates — see
-    // lab/report.ts for the documented target bands.
-    expect(balance.k).toBe(13);
+    // k started at its Appendix A value (13) and was retuned against lab data
+    // in Loop 9.9, once prompts and game plans moved the balance — Appendix A
+    // says to tune it that way, never by vibe. kFinish (and the other
+    // finish-related constants) were retuned in Loop 1.8. See lab/report.ts
+    // for the documented target bands and the measured tables.
+    expect(balance.k).toBe(19);
     expect(balance.kFinish).toBeTypeOf('number');
     expect(Object.isFrozen(balance)).toBe(true);
   });

@@ -32,6 +32,13 @@ export type SeedPurpose =
   | 'bout'
   | 'narration'
   | 'event'
+  // M10-M13. 'sparring' is the weekly injury roll, 'drill' its gestures.
+  | 'offer'
+  | 'sparring'
+  | 'drill'
+  | 'sponsor'
+  | 'cast'
+  | 'persona'
   | 'injury';
 
 /**

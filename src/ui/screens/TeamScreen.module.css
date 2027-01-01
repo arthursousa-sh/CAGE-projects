@@ -1,0 +1,61 @@
+.person {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--sp-4);
+}
+
+.name {
+  font-size: var(--t-4);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.soft {
+  margin: var(--sp-1) 0 var(--sp-2);
+  color: var(--text-soft);
+}
+
+.rows {
+  margin-top: var(--sp-3);
+}
+
+.list {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.item {
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.itemHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.item strong {
+  font-size: var(--t-3);
+}
+
+.item button {
+  margin-top: var(--sp-2);
+}
+
+.active {
+  padding-left: var(--sp-3);
+  border-left: 4px solid var(--won);
+}
+
+.bars {
+  display: grid;
+  gap: var(--sp-4);
+}

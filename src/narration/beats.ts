@@ -105,7 +105,8 @@
 // submission ATTEMPTS are rare (0.05 per bout in the engine); that is not a
 // narration problem, and §16.6 requires its 10 lines regardless.
 
-import type { FightResult } from '../engine/types';
+import { roundsFor } from '../engine/tier';
+import type { FightResult, FightTier } from '../engine/types';
 import type { BeatKind } from './types';
 
 /** Which corner an event belongs to, as the slot names see it. */
@@ -157,19 +158,27 @@ export interface Beat {
  * remaining slots on a salience score."
  */
 export const MANDATORY_KINDS: readonly BeatKind[] = Object.freeze([
-  'open', 'corner', 'moment', 'rocked', 'roundEnd', 'finish', 'decision',
+  'open', 'corner', 'rocked', 'roundEnd', 'finish', 'decision',
+  // Loop 9.7. A prompt pauses playback on its setup beat, so neither half may
+  // ever be budgeted away (the same reason `moment` was mandatory before it).
+  'plan', 'promptSetup', 'promptOutcome',
 ]);
 
 /** §16.6's base salience table. `exchange` is scored by formula instead. */
 const BASE_SALIENCE: Readonly<Record<BeatKind, number>> = Object.freeze({
   rocked: 90,
   submission: 70,
-  moment: 60,
+  promptSetup: 60,
+  promptOutcome: 60,
+  plan: 55,
   corner: 50,
   takedown: 45,
   stuffed: 35,
   standup: 30,
   ground: 32,
+  // Loop 9.8: a cut opening or worsening. Optional — the strike that opened it
+  // is already narrated — and scored with takedowns rather than exchanges.
+  cut: 40,
   // Mandatory kinds that §16.6's table does not score. They never compete for a
   // slot, so these values only order them against each other within a round.
   finish: 100,
@@ -248,7 +257,7 @@ function emptyRun(ground: boolean, round: number): StrikeRun {
  * two fights whose logs share a prefix produce beats that agree over that
  * prefix, because nothing here reads ahead.
  */
-export function extractBeats(result: FightResult): Beat[] {
+export function extractBeats(result: FightResult, tier: FightTier = 'main'): Beat[] {
   const sideOf = (fighterId: string): Side =>
     fighterId === result.summary.fighterAId ? 'a' : 'b';
 
@@ -285,6 +294,9 @@ export function extractBeats(result: FightResult): Beat[] {
   // One corner beat per round — see the measurement note at the top of the file.
   let cornerNarratedInRound = -1;
   let onTheGround = false;
+  // The round whose break changed the player's plan. The engine emits the new
+  // gamePlan before that break's cut work and corner calls.
+  let planSwitchRound = -1;
   // Is the current stretch of top control still quiet — has nothing landed since
   // it began? The test the `ground` beat depends on. Cleared both by a strike
   // and by emitting, so a ground period yields at most one `ground` beat.
@@ -346,6 +358,31 @@ export function extractBeats(result: FightResult): Beat[] {
     // the broadcast should be silent about.
     push('exchange', run.round, run.lastIndex, facts, exchangeSalience(run.damage, run.bestStreak));
     run = null;
+  };
+
+  /**
+   * The round's corner beat. `cornerCall` and side a's `cutWork` are only
+   * emitted for round > 1, so a corner beat always has a completed round
+   * behind it; the `??` fallbacks are for the type, not for a case that
+   * happens. Opened by side a's cut work, it carries no `tacticId` (the call
+   * was forgone) and `workCut: true`; tactic-naming lines then never match it.
+   */
+  const pushCorner = (round: number, through: number, tacticId: string | null) => {
+    const leader = previousRoundEnd?.leader ?? 'even';
+    push('corner', round, through, {
+      ...(tacticId === null ? {} : { tacticId }),
+      round,
+      leader,
+      ahead: leader === 'a',
+      behind: leader === 'b',
+      decisive: previousRoundEnd?.decisive ?? false,
+      tired: (previousRoundEnd?.staminaA ?? 100) <= 40,
+      hurt: knockdownsLastRound.a > 0,
+      opponentHurt: knockdownsLastRound.b > 0,
+      workCut: tacticId === null,
+      planSwitch: planSwitchRound === round,
+      last: round === roundsFor(tier),
+    });
   };
 
   for (let i = 0; i < result.events.length; i++) {
@@ -441,12 +478,45 @@ export function extractBeats(result: FightResult): Beat[] {
         });
         break;
 
-      case 'playerMoment':
-        push('moment', round, i, {
-          momentKind: event.kind,
+      case 'gamePlan':
+        if (round > 1) planSwitchRound = round;
+        push('plan', round, i, { planId: event.planId });
+        break;
+
+      case 'prompt':
+        // Two beats for one event. The setup closes on the event BEFORE the
+        // prompt (push's clamp keeps it monotonic when the prompt is the first
+        // event after the previous beat), so revealing it shows the fight up to
+        // the decision and not the decision itself; the outcome closes on the
+        // prompt event, and the consequences (a takedown, a submission) belong
+        // to the beats after it. `index` is what the screen and resume key on.
+        push('promptSetup', round, i - 1, {
+          situation: event.situation, tier, index: event.index, signature: event.signature === true,
+        });
+        push('promptOutcome', round, i, {
+          situation: event.situation,
+          action: event.action,
+          opponentAction: event.opponentAction,
           outcome: event.outcome,
           played: event.played,
         });
+        break;
+
+      case 'cut':
+        // `side` (for {X}/{Y}) and `who` (for predicates) are the man cut.
+        push('cut', round, i, { side: sideOf(event.who), who: sideOf(event.who), level: event.level });
+        break;
+
+      case 'cutWork':
+        // Loop 9.8: the player's corner working his cut IS the corner's round
+        // break — it forgoes the instructions, so there is often no cornerCall
+        // for side a to open the beat. It opens it here, ahead of any call from
+        // the other corner, which the one-per-round collapse then absorbs.
+        // The other corner's cut work is not the player's corner and is not
+        // narrated.
+        if (sideOf(event.who) !== 'a' || cornerNarratedInRound === round) break;
+        cornerNarratedInRound = round;
+        pushCorner(round, i, null);
         break;
 
       case 'cornerCall': {
@@ -458,21 +528,7 @@ export function extractBeats(result: FightResult): Beat[] {
         // Every fact below is therefore read from fighter A's point of view,
         // and §16.7's lines are written in those terms.
         //
-        // `cornerCall` is only emitted for round > 1, so a corner beat always
-        // has a completed round behind it; the `?? ` fallbacks are for the
-        // type, not for a case that happens.
-        const leader = previousRoundEnd?.leader ?? 'even';
-        push('corner', round, i, {
-          tacticId: event.tacticId,
-          round,
-          leader,
-          ahead: leader === 'a',
-          behind: leader === 'b',
-          decisive: previousRoundEnd?.decisive ?? false,
-          tired: (previousRoundEnd?.staminaA ?? 100) <= 40,
-          hurt: knockdownsLastRound.a > 0,
-          opponentHurt: knockdownsLastRound.b > 0,
-        });
+        pushCorner(round, i, event.tacticId);
         break;
       }
 
@@ -527,6 +583,7 @@ export function extractBeats(result: FightResult): Beat[] {
     push('decision', result.endRound, result.events.length - 1, {
       verdict: result.method,
       draw: result.winnerId === null,
+      winner: result.winnerId === null ? 'none' : sideOf(result.winnerId),
     });
   }
 
@@ -546,6 +603,33 @@ export function extractBeats(result: FightResult): Beat[] {
  * mean lands at ~19 and both numbers hold.
  */
 const BOUT_LEVEL_KINDS: readonly BeatKind[] = Object.freeze(['open', 'decision']);
+
+/** The `slots` optional beats of `segment` that score highest, after decay. */
+function pickOptional(
+  segment: Omit<Beat, 'index'>[],
+  slots: number,
+  keptOfKind: ReadonlyMap<BeatKind, number>,
+): Omit<Beat, 'index'>[] {
+  // Rank within each kind first, so the decay can be applied by position.
+  // `salience` itself is never touched: it is §16.6's stated score and the
+  // prefix-property test compares it, so the decay lives here as a ranking
+  // adjustment and nowhere else.
+  const seenOfKind = new Map<BeatKind, number>(keptOfKind);
+  return segment
+    .filter((beat) => !isMandatory(beat.kind))
+    // Sort by salience, then by original order — a stable tie-break, so the
+    // result cannot depend on the sort implementation.
+    .map((beat, order) => ({ beat, order }))
+    .sort((x, y) => y.beat.salience - x.beat.salience || x.order - y.order)
+    .map(({ beat, order }) => {
+      const repeat = seenOfKind.get(beat.kind) ?? 0;
+      seenOfKind.set(beat.kind, repeat + 1);
+      return { beat, order, score: beat.salience * REPEAT_DECAY ** repeat };
+    })
+    .sort((x, y) => y.score - x.score || x.order - y.order)
+    .slice(0, slots)
+    .map(({ beat }) => beat);
+}
 
 /**
  * §16.6's per-round budget.
@@ -572,31 +656,40 @@ function applyBudget(beats: Omit<Beat, 'index'>[]): Beat[] {
 
   const kept = new Set<Omit<Beat, 'index'>>();
   for (const bucket of byRound.values()) {
-    const mandatory = bucket.filter((beat) => isMandatory(beat.kind));
-    for (const beat of mandatory) kept.add(beat);
+    // Loop 9.14: playback stops on a prompt's setup beat and re-simulates with
+    // the answer, so what follows a decision must never change what was kept
+    // before it. Each stretch that ends in a setup therefore picks its own
+    // line from its own candidates; the stretch after the last decision takes
+    // whatever is left of the round's budget.
+    const segments: Omit<Beat, 'index'>[][] = [[]];
+    for (const beat of bucket) {
+      segments[segments.length - 1].push(beat);
+      if (beat.kind === 'promptSetup') segments.push([]);
+    }
 
-    const slots = BEAT_BUDGET_PER_ROUND - mandatory.length;
-    if (slots <= 0) continue;
+    const keptOfKind = new Map<BeatKind, number>();
+    let used = 0;
+    segments.forEach((segment, i) => {
+      const mandatory = segment.filter((beat) => isMandatory(beat.kind));
+      for (const beat of mandatory) kept.add(beat);
+      used += mandatory.length;
 
-    // Rank within each kind first, so the decay can be applied by position.
-    // `salience` itself is never touched: it is §16.6's stated score and the
-    // prefix-property test compares it, so the decay lives here as a ranking
-    // adjustment and nowhere else.
-    const seenOfKind = new Map<BeatKind, number>();
-    const optional = bucket
-      .filter((beat) => !isMandatory(beat.kind))
-      // Sort by salience, then by original order — a stable tie-break, so the
-      // result cannot depend on the sort implementation.
-      .map((beat, order) => ({ beat, order }))
-      .sort((x, y) => y.beat.salience - x.beat.salience || x.order - y.order)
-      .map(({ beat, order }) => {
-        const repeat = seenOfKind.get(beat.kind) ?? 0;
-        seenOfKind.set(beat.kind, repeat + 1);
-        return { beat, order, score: beat.salience * REPEAT_DECAY ** repeat };
-      })
-      .sort((x, y) => y.score - x.score || x.order - y.order)
-      .slice(0, slots);
-    for (const { beat } of optional) kept.add(beat);
+      // Before a decision, hold back room for the two beats certain to follow
+      // it: its outcome and the round's closing line.
+      const beforeDecision = i < segments.length - 1;
+      const room = BEAT_BUDGET_PER_ROUND - used;
+      const slots = beforeDecision ? Math.min(1, room - 2) : room;
+      if (slots <= 0) return;
+
+      // A line before a decision has to earn its seconds: something at least as
+      // notable as a cut opening, not the stretch's best small exchange.
+      for (const beat of pickOptional(segment, slots, keptOfKind)) {
+        if (beforeDecision && beat.salience < BASE_SALIENCE.cut) continue;
+        kept.add(beat);
+        keptOfKind.set(beat.kind, (keptOfKind.get(beat.kind) ?? 0) + 1);
+        used++;
+      }
+    });
   }
 
   return beats

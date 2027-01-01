@@ -35,6 +35,12 @@ export function useHashRoute(): string {
 export function navigate(route: string, options?: { replace?: boolean }): void {
   const hash = `#${route}`;
   if (window.location.hash === hash) return;
-  if (options?.replace) window.location.replace(`${window.location.pathname}${window.location.search}${hash}`);
+  if (options?.replace) window.location.replace(hash);
   else window.location.hash = hash;
+}
+
+/** A screen opens at its top. Hash navigation keeps the old scroll offset, which
+ *  on a phone drops the player into the middle of a page they have not read. */
+export function scrollToTop(): void {
+  window.scrollTo(0, 0);
 }

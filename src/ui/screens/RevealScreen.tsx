@@ -1,87 +1,88 @@
-// RevealScreen.tsx — Loop 4.4: the payoff DESIGN.md §9.2 calls for. Six
-// fiction-only choices finally show numbers: a radar chart, an overall
-// rating, the archetype name, and the exploitable weakness called out
-// explicitly. Reuses StatRadar unchanged (built generic in Loop 2.2 for
-// exactly this). Only the full wrapper path (ChargenWrapper) renders this —
-// the §9.3 skip path jumps straight to the pro debut without it.
-//
-// Loop 6.11 rebuilds it on the component kit: the authored portrait (Loop
-// 6.5's face, debut/no-wear — this is the character's first ever look) sits
-// beside the radar, and archetype/weakness read as a stamped commission
-// license rather than plain paragraphs, matching the paperwork register
-// (§15.1) the rest of The File is built on.
+// RevealScreen.tsx — the licence: the fighter as he will walk in, before the
+// career is committed. It is handed a career rather than the parts of one, so
+// what it shows is exactly what starts.
 
-import { computePillars } from '../../engine';
-import type { Origin } from '../../engine/types';
-import { archetypes } from '../../content';
-import { attributesFromOrigin } from '../../career/origin';
-import { Portrait } from '../portrait/Portrait';
-import { StatRadar } from '../components/StatRadar';
+import { useState } from 'preact/hooks';
+import { fightLimit } from '../../career/length';
+import { gearOf, WALKOUTS, type WalkoutId } from '../../career/persona';
+import { attributeMeta } from '../../content';
+import type { Attributes } from '../../engine/types';
+import { t, tn } from '../../i18n';
+import {
+  actionName, archetypeName, attributeLabel, nationalityName, walkoutName, weaknessText, weightClassName,
+} from '../../i18n/content';
+import type { CareerState } from '../../state/store';
+import { Bar } from '../components/Bar';
+import { Button } from '../components/Button';
+import { FlagChip } from '../components/FlagChip';
+import { FormRow } from '../components/FormRow';
+import { Options } from '../components/Options';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
-import { Button } from '../components/Button';
+import { Portrait } from '../portrait/Portrait';
+import { play } from '../sound/play';
 import styles from './RevealScreen.module.css';
 
-const PILLAR_AXES = ['Striking', 'Grappling', 'Durability', 'Mind'] as const;
-
-function humanize(id: string): string {
-  return id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 interface RevealScreenProps {
-  origin: Origin;
-  face: string;
-  onBeginCareer: () => void;
-  /**
-   * Loop 8.1 (§16.3 row 5): "← re-roll the montage". The reveal is the last
-   * screen before a career is committed and it was the last screen with no way
-   * out — a player who read their statline and did not like it had the URL bar
-   * and nothing else.
-   *
-   * It is a callback rather than a `back` href because the reveal is a step
-   * inside `ChargenWrapper` rather than a route of its own: going back means
-   * discarding the six choices, not changing the hash.
-   */
-  onRedoMontage: () => void;
+  career: CareerState;
+  title: string;
+  onBegin: (career: CareerState) => void;
+  again?: { label: string; onClick: () => void };
+  back: { label: string; onClick: () => void };
 }
 
-export function RevealScreen({ origin, face, onBeginCareer, onRedoMontage }: RevealScreenProps) {
-  const attributes = attributesFromOrigin(origin);
-  const pillars = computePillars(attributes);
-  const values = [pillars.striking, pillars.grappling, pillars.durability, pillars.mind];
-  const overall = Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
-  const archetypeLabel = archetypes.find((a) => a.id === origin.archetype)?.label ?? origin.archetype;
+export function RevealScreen({ career, title, onBegin, again, back }: RevealScreenProps) {
+  const player = career.player!;
+  const [walkout, setWalkout] = useState<WalkoutId>((player.walkout as WalkoutId | undefined) ?? 'calm');
+  const origin = career.origin!;
+  const best = attributeMeta.reduce((top, next) => (
+    player.attributes[next.id as keyof Attributes] > player.attributes[top.id as keyof Attributes] ? next : top
+  ));
 
   return (
-    <Screen register="file" id="reveal-screen" eyebrow="Licence issued" title={'Here’s who you are'}>
-      <Sheet title="Amateur record" caption={`${origin.amateurRecord.wins}-${origin.amateurRecord.losses}`}>
-        <div class={styles.body}>
-          <div class={styles.portraitCol}>
-            <Portrait face={face} size="8rem" />
-          </div>
-          <div class={styles.radarCol}>
-            <StatRadar axes={[...PILLAR_AXES]} series={[{ name: 'You', corner: 'red', values }]} />
-          </div>
+    <Screen
+      register="file"
+      id="reveal-screen"
+      eyebrow={t('reveal.eyebrow')}
+      title={title}
+      back={back}
+      action={(
+        <>
+          <Button variant="primary" block data-begin onClick={() => { play('stamp'); onBegin({ ...career, player: { ...player, walkout } }); }}>
+            {t('reveal.begin')}
+          </Button>
+          {again && <Button block onClick={again.onClick} data-again>{again.label}</Button>}
+        </>
+      )}
+    >
+      <section class={styles.licence}>
+        <Portrait face={player.face} crop="body" size="136px" stance={player.stance} gear={gearOf(player)} expression="focused" />
+        <div class={styles.id}>
+          <h2 class={styles.name}>{player.name}</h2>
+          {player.nickname && <p class={styles.nickname}>“{player.nickname}”</p>}
+          <p class={styles.meta}><FlagChip nationality={player.nationality} /> {nationalityName(player.nationality)}</p>
+          <p>{weightClassName(player.weightClass)}</p>
+          <p class={styles.stamp}><Stamp>{archetypeName(player.archetype)}</Stamp></p>
         </div>
+      </section>
 
-        <div class={styles.license}>
-          <Stamp>{archetypeLabel}</Stamp>
-          <span class={styles.overall}>Overall rating {overall}</span>
-        </div>
+      <div class={styles.bars}>
+        {attributeMeta.map(({ id }) => (
+          <Bar key={id} label={attributeLabel(id)} value={player.attributes[id as keyof Attributes]} />
+        ))}
+      </div>
 
-        <p class={styles.weakness}>
-          Exploitable weakness:{' '}
-          <strong>{origin.weakness ? humanize(origin.weakness) : 'None obvious yet'}</strong>
-        </p>
+      <Sheet>
+        <FormRow label={t('reveal.strong')} value={attributeLabel(best.id)} prose />
+        <FormRow label={t('reveal.weak')} value={player.weakness ? weaknessText(player.weakness) : t('reveal.weakness.none')} prose />
+        {player.signature && <FormRow label={t('reveal.signature')} value={actionName(player.signature)} prose />}
+        <FormRow label={t('reveal.record')} value={`${origin.amateurRecord.wins}-${origin.amateurRecord.losses}`} />
       </Sheet>
 
-      <Button variant="primary" block onClick={onBeginCareer}>
-        Begin pro career
-      </Button>
-      <Button variant="ghost" block onClick={onRedoMontage}>
-        Run the montage again
-      </Button>
+      <h2 class={styles.heading}>{t('reveal.walkout')}</h2>
+      <Options grid label={t('reveal.walkout')} value={walkout} onPick={setWalkout} options={WALKOUTS.map((id) => ({ id, label: walkoutName(id) }))} />
+      <p class={styles.plan}>{t('reveal.plan', { fights: tn('common.fights', fightLimit(career)) })}</p>
     </Screen>
   );
 }

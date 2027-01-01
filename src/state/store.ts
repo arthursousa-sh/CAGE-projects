@@ -13,6 +13,16 @@ import type { Gym, GymMoveOffer } from '../career/gym';
 import type { LedgerEntry } from '../career/ledger';
 import type { Coach } from '../career/coach';
 import type { ActiveBout } from '../career/bout';
+import type { SessionId } from '../career/camp';
+import type { Reaction } from '../career/cast';
+import type { CareerLength } from '../career/length';
+import type { Booking, OfferKind } from '../career/offers';
+import type { Grudge } from '../career/rivals';
+import type { Deal, DealPayout } from '../career/sponsors';
+import { noStaff, type Staff } from '../career/staff';
+import type { TitleOutcome } from '../engine/types';
+import { DEFAULT_SETTINGS, type Settings, type TipId } from './settings';
+import type { Gesture } from '../engine/types';
 
 /**
  * Loop 7.4 (§16.5): kept as an alias so the UI's existing imports do not churn,
@@ -37,7 +47,6 @@ export interface CareerState {
   player: Fighter | null;
   origin: Origin | null;
   week: number;
-  energy: number;
   purse: number;
   hype: number; // 0..100, feeds matchmaking offer quality (DESIGN.md §8.4)
   ranking: number | null; // null = unranked; 1 = champion
@@ -86,7 +95,42 @@ export interface CareerState {
    * `SAVE_VERSION`.
    */
   seenEventIds: string[];
+  /** The last week whose life event was answered, so a week asks once. */
+  eventWeek: number;
+  /** M13: how far each story chain has gone, and when it last moved. */
+  chains: Record<string, { step: number; week: number }>;
   retired: boolean;
+  /** M12: chosen on #/new; sets the fight count and the ladder's pace. */
+  length: CareerLength;
+  /** M13: the division the player's build belongs to. `player.weightClass` is
+   *  where they are fighting now. */
+  homeDivision: string;
+  /** M10: which slate the matchmaker is on. Moves after a fight, and after a
+   *  week with nobody signed. */
+  slate: number;
+  booking: Booking | null;
+  /** Ladder ids already beaten (career/ladder.ts). */
+  beaten: string[];
+  /** M12/M13: one belt per division the player has fought a title in. */
+  belts: Record<string, Belt>;
+  grudge: Grudge | null;
+  /** M12: earned for good; `player.traits` is the equipped pair. */
+  traitsUnlocked: string[];
+  staff: Staff;
+  deals: Deal[];
+  /** Weeks until hard sparring is allowed again. */
+  sparringRest: number;
+  /** Last week's cards, for the camp's repeat button. */
+  lastWeekPlan: SessionId[];
+}
+
+/** M12: a division's belt as this career knows it. */
+export interface Belt {
+  held: boolean;
+  reigns: number;
+  defences: number;
+  /** The man who took it from the player, while he still has it. */
+  champion: Fighter | null;
 }
 
 export const initialCareerState: CareerState = {
@@ -94,7 +138,6 @@ export const initialCareerState: CareerState = {
   player: null,
   origin: null,
   week: 0,
-  energy: 0,
   purse: 0,
   hype: 0,
   ranking: null,
@@ -106,7 +149,21 @@ export const initialCareerState: CareerState = {
   fightHistory: [],
   activeBout: null,
   seenEventIds: [],
+  eventWeek: 0,
+  chains: {},
   retired: false,
+  length: 'standard',
+  homeDivision: 'lightweight',
+  slate: 0,
+  booking: null,
+  beaten: [],
+  belts: {},
+  grudge: null,
+  traitsUnlocked: [],
+  staff: noStaff,
+  deals: [],
+  sparringRest: 0,
+  lastWeekPlan: [],
 };
 
 /**
@@ -176,6 +233,15 @@ export interface AftermathReport {
    * Null on the weeks nobody comes calling, which is most of them.
    */
   gymOffer: GymMoveOffer | null;
+  /** M12: why the fight was made, and what it did to the belt. */
+  stakes: OfferKind;
+  title: TitleOutcome | null;
+  /** M12: meetings so far with an opponent who now has a claim on a rematch. */
+  callout: number | null;
+  /** M13: what the sponsors paid, or did not. */
+  payouts: DealPayout[];
+  /** M13: who around the fighter had something to say. */
+  reaction: Reaction;
 }
 
 export interface CageStore {
@@ -188,6 +254,17 @@ export interface CageStore {
    *  accident. */
   lastAftermath: AftermathReport | null;
   setLastAftermath: (report: AftermathReport | null) => void;
+  /** M12: the length picked on #/new, for the character it is about to make.
+   *  Session state: nothing is a career until somebody starts it. */
+  draftLength: CareerLength;
+  setDraftLength: (length: CareerLength) => void;
+  /** Loop 8.8: player preferences. Their own slice and their own storage key
+   *  (state/settings.ts) — never part of `career`, so wiping a save keeps them. */
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => void;
+  /** Loop 9.16: first-fight gesture tips, remembered per device. */
+  markTipSeen: (tip: Gesture | TipId) => void;
+  resetTips: () => void;
 }
 
 export const useCageStore = create<CageStore>((set) => ({
@@ -197,4 +274,12 @@ export const useCageStore = create<CageStore>((set) => ({
   resetCareer: () => set({ career: initialCareerState, lastAftermath: null }),
   lastAftermath: null,
   setLastAftermath: (lastAftermath) => set({ lastAftermath }),
+  draftLength: 'standard',
+  setDraftLength: (draftLength) => set({ draftLength }),
+  settings: DEFAULT_SETTINGS,
+  updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+  markTipSeen: (gesture) => set((s) => (s.settings.seenTips.includes(gesture)
+    ? s
+    : { settings: { ...s.settings, seenTips: [...s.settings.seenTips, gesture] } })),
+  resetTips: () => set((s) => ({ settings: { ...s.settings, seenTips: [] } })),
 }));

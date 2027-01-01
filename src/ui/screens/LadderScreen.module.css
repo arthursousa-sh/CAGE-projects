@@ -1,0 +1,62 @@
+.champion {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: var(--sp-4);
+  align-items: center;
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3);
+  background: var(--belt-ground);
+  color: var(--belt-text);
+}
+
+.championName {
+  margin-top: var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--t-5);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.standing {
+  margin-bottom: var(--sp-4);
+  font-size: var(--t-3);
+}
+
+.rung {
+  display: grid;
+  grid-template-columns: 2ch 48px 1fr auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.mine {
+  margin-inline: calc(-1 * var(--sp-3));
+  padding-inline: var(--sp-3);
+  background: var(--surface-alt);
+}
+
+.rank {
+  font-family: var(--font-display);
+  font-size: var(--t-4);
+  font-weight: 700;
+  text-align: right;
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+}
+
+.who strong {
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: var(--t-2);
+  color: var(--text-soft);
+}

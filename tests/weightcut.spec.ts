@@ -51,13 +51,13 @@ function simulateSimpleFight(cutPenaltyA: number, cutPenaltyB: number, rng: RNG)
     staminaB = tickStamina(staminaB, attrs.cardio * cutPenaltyB, balance);
 
     if (resolveStrike(striking, staminaA, striking, staminaB, balance.k, rng)) {
-      const damage = strikeDamage(attrs.power * cutPenaltyA, balance.baseStrikeDamage);
+      const damage = strikeDamage(attrs.power * cutPenaltyA, attrs.chin, balance);
       healthB = Math.max(0, healthB - damage);
       const chinB = effectiveChin(attrs.chin, healthB, 100, staminaB, cutPenaltyB);
       if (rollFinish(attrs.power * cutPenaltyA, chinB, balance.kFinish, rng)) return 'a';
     }
     if (resolveStrike(striking, staminaB, striking, staminaA, balance.k, rng)) {
-      const damage = strikeDamage(attrs.power * cutPenaltyB, balance.baseStrikeDamage);
+      const damage = strikeDamage(attrs.power * cutPenaltyB, attrs.chin, balance);
       healthA = Math.max(0, healthA - damage);
       const chinA = effectiveChin(attrs.chin, healthA, 100, staminaA, cutPenaltyA);
       if (rollFinish(attrs.power * cutPenaltyB, chinA, balance.kFinish, rng)) return 'b';

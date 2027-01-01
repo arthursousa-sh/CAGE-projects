@@ -23,12 +23,12 @@
 // pure functions of career state that does not change until the aftermath is
 // applied, so they re-derive exactly rather than being written down twice.
 //
-//   opponent    offers.ts's (index, slot) stream    — the offer the player took
-//   offer       offerQuality(that opponent's rank)  — unchanged until aftermath
-//   cutQuality  classifyCut(weightCutProgress)     — reset only at aftermath
+//   opponent    the booking's offer (M10)          — cleared only at aftermath
+//   cutQuality  cutQualityOf(career)               — reset only at aftermath
 //
 // What is left is the player's own input — which corner calls they made, which
-// moments they played — plus how far they had watched. That is what a save
+// prompts they answered (moments until Loop 9.7) — plus how far they had
+// watched. That is what a save
 // cannot reconstruct, and it is all a save needs: "determinism is doing work a
 // save file normally could not."
 
@@ -38,11 +38,14 @@ import type {
   CutQuality,
   Fighter,
   FightResult,
-  MomentOverrides,
+  FightTier,
+  GamePlanId,
+  PromptInputs,
   TacticId,
   Tactics,
 } from '../engine/types';
 import { careerRng } from './seed';
+import { cutQualityOf } from './weightcut';
 
 /**
  * The bout in progress, as persisted (§16.2).
@@ -68,10 +71,18 @@ export interface ActiveBout {
    * fought come apart silently and only for some slots.
    */
   slot: number;
+  /** The accepted offer's tier: sets the round count and prompt budget. */
+  tier: FightTier;
+  /** The player's game plan by round; 1 = pre-fight. Empty = the archetype's default. */
+  plans: Record<number, GamePlanId>;
   /** Corner calls, keyed by the round they apply to (§6.7). */
   tactics: Record<number, TacticId>;
-  /** Played-moment outcomes, keyed by moment index (§7). */
-  momentOverrides: MomentOverrides;
+  /** Corner cut work by round (Loop 9.8). A round without an entry follows the automatic rule. */
+  cutWork: Record<number, boolean>;
+  /** Side a's answered prompts, keyed by prompt index (Loop 9.7). */
+  prompts: PromptInputs;
+  /** Prompt indexes the player let resolve with "Automatico" (plan default, performance 0). */
+  autoPrompts: number[];
   /**
    * The last round the player has watched to its end.
    *
@@ -83,8 +94,11 @@ export interface ActiveBout {
 }
 
 /** A bout that has been accepted but not yet watched. */
-export function newActiveBout(index: number, slot = 0): ActiveBout {
-  return { index, slot, tactics: {}, momentOverrides: {}, roundsRevealed: 0 };
+export function newActiveBout(index: number, slot: number, tier: FightTier): ActiveBout {
+  return {
+    index, slot, tier, plans: {}, tactics: {}, cutWork: {}, prompts: {}, autoPrompts: [],
+    roundsRevealed: 0,
+  };
 }
 
 /**
@@ -105,9 +119,18 @@ export interface RunBoutInput {
   player: Fighter;
   opponent: Fighter;
   cutQuality: CutQuality;
+  /** Sets the bout's round count and prompt budget (Loop 9.5). */
+  tier: FightTier;
+  /** The player's game plan by round; 1 = pre-fight. Empty = the archetype's default. */
+  plans: Record<number, GamePlanId>;
   /** The player's corner calls. The opponent's corner is not modelled (§6.7). */
   tactics: Record<number, TacticId>;
-  momentOverrides: MomentOverrides;
+  /** The player's corner cut work by round. */
+  cutWork: Record<number, boolean>;
+  /** The player's answered prompts. */
+  prompts: PromptInputs;
+  /** M10: preparation for this opponent, frozen on the booking. */
+  prep?: number;
 }
 
 export interface BoutRun {
@@ -134,7 +157,13 @@ export function runBout(input: RunBoutInput): BoutRun {
   const tactics: Tactics = {
     [input.player.id]: { cutQuality: input.cutQuality, rounds: { ...input.tactics } },
   };
-  const result = simulateFight(input.player, input.opponent, tactics, rng, input.momentOverrides);
+  const result = simulateFight(input.player, input.opponent, tactics, rng, {
+    tier: input.tier,
+    plans: { [input.player.id]: { ...input.plans } },
+    cutWork: input.cutWork,
+    prompts: input.prompts,
+    prep: input.prep ?? 0,
+  });
 
   // Stamped rather than mutated in the engine: §2 keeps the summary the only
   // thing persisted, and a summary whose seed is '' cannot re-simulate the bout
@@ -143,6 +172,30 @@ export function runBout(input: RunBoutInput): BoutRun {
     seed,
     result: { ...result, seed, summary: { ...result.summary, seed } },
   };
+}
+
+/**
+ * M10: the fight a career has booked and walked out for, or null. Everything
+ * but the player's own answers is on the booking, so the opponent, the tier and
+ * the preparation are the ones he signed for and trained with, whatever the
+ * ranking or the hype has done since.
+ */
+export function runBooked(career: CareerState): BoutRun | null {
+  const { player, booking, activeBout } = career;
+  if (player === null || booking === null || activeBout === null) return null;
+  return runBout({
+    careerSeed: career.seed,
+    index: activeBout.index,
+    player,
+    opponent: booking.offer.opponent,
+    cutQuality: cutQualityOf(career),
+    tier: activeBout.tier,
+    plans: activeBout.plans,
+    tactics: activeBout.tactics,
+    cutWork: activeBout.cutWork,
+    prompts: activeBout.prompts,
+    prep: booking.prep,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -163,8 +216,11 @@ export function runBout(input: RunBoutInput): BoutRun {
 // same one: move the behaviour somewhere a test can call it.
 
 import { ledgerOf } from './ledger';
-import { applyAftermath, checkRetirement, type ProgressionBalance } from './progression';
+import { applyAftermath, checkRetirement, winStreak, type ProgressionBalance } from './progression';
 import { gymMoveOffer, type GymMoveBalance } from './gym';
+import { reactionFor } from './cast';
+import { settleDeals } from './sponsors';
+import type { Offer } from './offers';
 import type { AftermathReport, CareerState } from '../state/store';
 
 export interface AftermathInput {
@@ -175,7 +231,7 @@ export interface AftermathInput {
   /** The bout, already stamped with its ledger fields (`withLedger`). */
   result: FightResult;
   /** The offer that was accepted, for the purse. */
-  offer: { purse: number; hypeReward: number };
+  offer: Offer;
   index: number;
 }
 
@@ -217,16 +273,24 @@ export function buildAftermath(
     result.winnerId === player.id ? 'win' : result.winnerId === opponent.id ? 'loss' : 'draw';
 
   const entries = ledgerOf(after.fightHistory, player.id);
+  const { payouts } = settleDeals(career.deals, {
+    outcome, method: result.method, tier: offer.tier, streak: winStreak(after.fightHistory, player.id),
+  });
 
   return {
-    career: { ...after, retired },
+    career: { ...after, retired, booking: null, activeBout: null, weightCutProgress: 0 },
     report: {
       opponentName: opponent.name,
       opponentNickname: opponent.nickname,
       outcome,
       method: result.method,
       endRound: result.endRound,
-      purseEarned: after.purse - career.purse,
+      purseEarned: after.purse - career.purse - payouts.reduce((sum, payout) => sum + payout.amount, 0),
+      payouts,
+      stakes: offer.kind,
+      title: after.fightHistory[after.fightHistory.length - 1].title ?? null,
+      callout: outcome !== 'win' && after.grudge?.fighter.id === opponent.id ? after.grudge.meetings : null,
+      reaction: reactionFor(career, outcome, index),
       hypeBefore: career.hype,
       hypeAfter: after.hype,
       rankingBefore: career.ranking,

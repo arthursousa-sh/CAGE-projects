@@ -18,20 +18,19 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { archetypes, balance, namePools, amateurMoments } from '../src/content';
-import { runBout } from '../src/career/bout';
-import { generateOpponent, offerQuality } from '../src/career/matchmaking';
+import { balance, amateurMoments } from '../src/content';
+import { fightLimit } from '../src/career/length';
+import { slateFor } from '../src/career/offers';
 import {
   applyAftermath, boutHealthCost, checkRetirement, startCareer,
 } from '../src/career/progression';
 import { retirementBeat, retirementReason } from '../src/career/retirement';
 import { careerRng, originRng } from '../src/career/seed';
 import { rollRandomOrigin } from '../src/career/origin';
-import { sponsorPurseMultiplier } from '../src/career/life';
-import { classifyCut, initialCutProgress } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
-import { withLedger } from '../src/career/ledger';
-import type { CareerState } from '../src/state/store';
+import { nextStep } from '../src/career/next';
+import { initialCareerState, type CareerState } from '../src/state/store';
+import { playCareer } from './support/autoplay';
 import type { Fighter, FightResult, FightSummary } from '../src/engine/types';
 
 function freshCareer(seed = 'RETIREONE'): CareerState {
@@ -56,6 +55,10 @@ function careerWith(
     },
   };
 }
+
+const LIMIT = fightLimit(freshCareer());
+/** What the old fixture offer carried, on a real booking. */
+const offer = slateFor(freshCareer())[0];
 
 /** A finished bout, as `applyAftermath` wants one. */
 const bout = (s: FightSummary): FightResult => ({
@@ -86,7 +89,7 @@ describe('§8.5: a career ends for a reason, and the reason is derivable', () =>
   });
 
   it("the fight cap ends it, and says so", () => {
-    const done = careerWith({ fights: balance.maxCareerFights });
+    const done = careerWith({ fights: LIMIT });
     expect(retirementReason(done, balance)).toBe('fights');
     expect(checkRetirement(done, balance)).toBe(true);
   });
@@ -101,7 +104,7 @@ describe('§8.5: a career ends for a reason, and the reason is derivable', () =>
     // A fighter under the floor is done whatever the licence says. Filing them
     // under "ran the full course" is the one reading of that career nobody in
     // it would recognise.
-    const both = careerWith({ fights: balance.maxCareerFights, health: 1 });
+    const both = careerWith({ fights: LIMIT, health: 1 });
     expect(retirementReason(both, balance)).toBe('wear');
   });
 
@@ -113,7 +116,7 @@ describe('§8.5: a career ends for a reason, and the reason is derivable', () =>
   });
 
   it('the reason does not change once the career has stopped moving', () => {
-    const done = { ...careerWith({ fights: balance.maxCareerFights }), retired: true };
+    const done = { ...careerWith({ fights: LIMIT }), retired: true };
     const first = retirementReason(done, balance);
     // Nothing a retired career can do — reload, re-render, be read on the card
     // twenty minutes later — touches the record or the condition it is read from.
@@ -163,7 +166,7 @@ describe("what a bout costs, which is what makes §8.5's wear ending possible", 
     const after = applyAftermath(
       career, player,
       bout(brutal),
-      { purse: 1000, hypeReward: 5 }, balance, careerRng('seed', 'injury', 0),
+      offer, balance, careerRng('seed', 'injury', 0),
     );
     expect(after.player!.condition.health).toBe(0);
     expect(after.player!.condition.health).toBeGreaterThanOrEqual(0);
@@ -175,26 +178,26 @@ describe("what a bout costs, which is what makes §8.5's wear ending possible", 
     // test could not be written, because career health only ever went up.
     let career = careerWith({ fights: 0, health: 100 });
     let bouts = 0;
-    while (!checkRetirement(career, balance) && bouts < balance.maxCareerFights) {
+    while (!checkRetirement(career, balance) && bouts < LIMIT) {
       const player = career.player as Fighter;
       const brutal = summary({ winnerId: 'opp', method: 'TKO', knockdownsB: 2 });
       career = applyAftermath(
         career, player,
         bout(brutal),
-        { purse: 1000, hypeReward: 5 }, balance, careerRng('seed', 'injury', bouts),
+        offer, balance, careerRng('seed', 'injury', bouts),
       );
       bouts++;
     }
-    expect(bouts).toBeLessThan(balance.maxCareerFights);
+    expect(bouts).toBeLessThan(LIMIT);
     expect(retirementReason(career, balance)).toBe('wear');
   });
 
-  it('a fighter who rests is not retired by wear', () => {
-    // Rest regenerates faster than a clean bout costs, so the ending is a
-    // consequence of neglect rather than of time passing. If this ever fails,
-    // the balance has made retirement unavoidable rather than earned.
-    const perWeek = balance.weeklyEnergyBudget * balance.restRegenPerEnergy;
-    expect(perWeek).toBeGreaterThan(balance.boutHealthCost);
+  it('a fighter who rests is not retired by wear, and one who never does risks it', () => {
+    const endings = (rest: boolean) => Array.from({ length: 30 }, (_, i) => playCareer(freshCareer(`WEAR${i}`), {
+      policy: { train: () => (rest ? ['recovery', 'recovery', 'striking', 'life', 'weight'] : ['striking', 'strength', 'roadwork', 'film', 'weight']) },
+    }).career).filter((career) => retirementReason(career, balance) === 'wear').length;
+    expect(endings(true)).toBe(0);
+    expect(endings(false)).toBeGreaterThan(0);
   });
 });
 
@@ -224,38 +227,9 @@ describe('the retirement beat', () => {
 
 describe('a career played to its end', () => {
   // The same walk the hub and fight night perform, run until the game says stop.
-  function playToRetirement(seed: string): CareerState {
-    let career = freshCareer(seed);
-    for (let index = 0; index < balance.maxCareerFights + 5; index++) {
-      if (career.retired || !career.player) break;
-      const player = career.player;
-      const opponent = generateOpponent(
-        archetypes, namePools,
-        careerRng(career.seed, 'opponent', index),
-        { weightClass: player.weightClass, idPrefix: 'opp' },
-        (rng) => serializeFaceCode(faceFromSeed(rng)),
-      );
-      const { result } = runBout({
-        careerSeed: career.seed, index, player, opponent,
-        cutQuality: classifyCut(career.weightCutProgress, balance),
-        tactics: {}, momentOverrides: {},
-      });
-      const filed = withLedger(result, { opponent, headline: 'Filed.' });
-      const offer = offerQuality(
-        career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
-      );
-      const after = applyAftermath(
-        career, player, filed, offer, balance, careerRng(career.seed, 'injury', index),
-      );
-      career = {
-        ...after,
-        retired: checkRetirement(after, balance),
-        weightCutProgress: initialCutProgress,
-        activeBout: null,
-      };
-    }
-    return career;
-  }
+  const playToRetirement = (seed: string): CareerState => playCareer(freshCareer(seed), {
+    policy: { train: () => ['striking', 'striking', 'roadwork', 'strength', 'film'] },
+  }).career;
 
   it('retires, and the reason it retired for is one the beat can speak to', () => {
     const career = playToRetirement('RETIREEND');
@@ -313,9 +287,10 @@ describe('the beat has one source and both ends of the flow read it', () => {
     // career still has a file, a ladder position and a ledger behind it, and
     // leaving the card as the only way off this screen made the end of a run
     // narrower than the game behind it.
-    const retiredBlock = AFTERMATH.slice(AFTERMATH.indexOf('{retired && retirement'));
-    expect(retiredBlock).toContain('#/card');
-    expect(retiredBlock).toContain('HUB_ROUTE');
+    // M16: the card is where the one next step goes, and the hub is the back path.
+    expect(AFTERMATH).toMatch(/action=\{<NextStep \/>\}/);
+    expect(nextStep({ ...initialCareerState, seed: 's', player: { id: 'p' } as Fighter, retired: true })).toBe('card');
+    expect(AFTERMATH).toMatch(/back=\{\{ href: HUB_ROUTE/);
   });
 });
 
@@ -326,7 +301,7 @@ describe('§15.4: the card puts one face beside itself', () => {
     // `player.face`; the right-hand one is the only one handed `wear`. A second
     // face code anywhere here would make the pair two men rather than one man
     // aged, which is the entire claim the screenshot is asked to support.
-    const faces = CARD.slice(CARD.indexOf('class={styles.faces}'), CARD.indexOf('styles.status'));
+    const faces = CARD.slice(CARD.indexOf('class={styles.faces}'), CARD.indexOf('styles.nickname'));
     const portraits = faces.match(/<Portrait[^>]*>/g) ?? [];
     expect(portraits).toHaveLength(2);
     expect(portraits.every((p) => p.includes('face={player.face}'))).toBe(true);

@@ -30,6 +30,8 @@ export interface FighterView {
   gym: string | null;
   /** Displayed record, e.g. "12-3". Fills `{N}`. */
   record: string;
+  /** M11: the signature move, as it reads mid-sentence; null without one. */
+  signature?: string | null;
 }
 
 export interface SlotContext {
@@ -42,8 +44,9 @@ export interface SlotContext {
   /**
    * The side the beat's `side` fact names — the subject of `{X}`, with `{Y}`
    * the other man. Absent on beats that have no actor (`open`, `roundEnd`,
-   * `corner`, `moment`, `decision`), which is what keeps `{X}` lines off them:
-   * the slot resolves to null and `canFill` excludes the line. See
+   * `corner`, `decision`, `plan` and the two prompt beats), which is what
+   * keeps `{X}` lines off them: the slot resolves to null and `canFill`
+   * excludes the line. See
    * narration/types.ts for what `side` means on each kind — it is not uniform,
    * and `rocked` in particular names the man who got hurt.
    */
@@ -87,6 +90,7 @@ function slotValue(slot: string, context: SlotContext): string | null {
     case 'R': return String(context.round);
     case 'N': return context.a.record;
     case 'TECH': return context.technique ?? null;
+    case 'SIG': return context.a.signature ?? null;
     default: return null;
   }
 }

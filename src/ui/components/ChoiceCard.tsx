@@ -21,6 +21,7 @@
 // alone" has to keep passing through fight night.
 
 import type { ComponentChildren } from 'preact';
+import { t } from '../../i18n';
 import styles from './ChoiceCard.module.css';
 
 interface ChoiceCardProps {
@@ -29,7 +30,11 @@ interface ChoiceCardProps {
   instruction?: string | null;
   /** The trade this tactic makes, in the coach's telling of it. */
   consequence: string;
+  /** The line under the label is prose and not a price: no mono, full ink. */
+  story?: boolean;
   recommended?: boolean;
+  /** The word on a recommended card. Defaults to the corner's. */
+  flag?: string;
   disabled?: boolean;
   onChoose: () => void;
   children?: ComponentChildren;
@@ -39,7 +44,9 @@ export function ChoiceCard({
   label,
   instruction,
   consequence,
+  story,
   recommended,
+  flag,
   disabled,
   onChoose,
   children,
@@ -53,10 +60,10 @@ export function ChoiceCard({
     >
       {/* The mark is text, not colour alone — a colour-only recommendation is
           invisible to a third of the reasons §15.9 runs an axe pass. */}
-      {recommended && <span class={styles.flag}>Corner says</span>}
+      {recommended && <span class={styles.flag}>{flag ?? t('fight.cornerSays')}</span>}
       {instruction && <span class={styles.instruction}>{instruction}</span>}
-      <span class={styles.label}>{label}</span>
-      <span class={styles.chip}>{consequence}</span>
+      <span class={`${styles.label}${instruction ? '' : ` ${styles.loud}`}`}>{label}</span>
+      <span class={story ? styles.story : styles.chip}>{consequence}</span>
       {children}
     </button>
   );

@@ -7,7 +7,7 @@
 // hydrated from storage at startup, and that changing it writes back.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetSessionForTests, sessionLoadStatus, startSession } from '../src/state/session';
+import { resetSessionForTests, sessionLoadStatus, sessionSaves, startSession } from '../src/state/session';
 import { saveCareerImmediate } from '../src/state/persist';
 import { initialCareerState, useCageStore, type CareerState } from '../src/state/store';
 import { startCareer } from '../src/career/progression';
@@ -43,6 +43,17 @@ function careerFromSeed(seed: string): CareerState {
 beforeEach(() => {
   resetSessionForTests();
   useCageStore.setState({ career: initialCareerState });
+});
+
+describe('a browser with nowhere to save', () => {
+  it('starts a session all the same, and knows it', () => {
+    expect(startSession(null)).toBe('empty');
+    expect(sessionSaves()).toBe(false);
+    useCageStore.getState().setCareer(careerFromSeed('NOWHERE'));
+    resetSessionForTests();
+    startSession(makeMemoryStorage());
+    expect(sessionSaves()).toBe(true);
+  });
 });
 
 // --- Loop 8.7: the unload flush ------------------------------------------------

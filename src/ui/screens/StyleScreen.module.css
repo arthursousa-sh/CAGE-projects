@@ -1,0 +1,90 @@
+.attributes {
+  display: grid;
+  grid-template-columns: 124px 1fr;
+  gap: var(--sp-4);
+  align-items: start;
+  margin-bottom: var(--sp-2);
+}
+
+.bars {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.soft {
+  margin: var(--sp-1) 0;
+  color: var(--text-soft);
+}
+
+.attributes + .soft {
+  margin-bottom: var(--sp-5);
+}
+
+.trait {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.trait:last-child {
+  border-bottom: 0;
+}
+
+.trait strong {
+  font-size: var(--t-3);
+}
+
+.locked strong {
+  color: var(--text-soft);
+}
+
+.move {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.look {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.preview {
+  display: grid;
+  justify-items: center;
+}
+
+.swatchRow {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.swatch {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--text-soft);
+  border-radius: var(--radius-control);
+  background: var(--swatch);
+}
+
+.swatch[aria-pressed='true'] {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+.lookLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}

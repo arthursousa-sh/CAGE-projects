@@ -5,20 +5,23 @@
 // (Loop 4.1) — this loop only applies a one-shot post-fight injury check.
 
 import type { RNG } from '../engine';
-import type { Fighter, FightRecord, FightResult, FightSummary, Injury, Origin } from '../engine/types';
+import type { Fighter, FightRecord, FightResult, FightSummary, Gear, Injury, Origin, TitleOutcome } from '../engine/types';
 import { retirementReason, type RetirementBalance } from './retirement';
 import { fighterFromOrigin } from './origin';
 import { nicknameFor } from './identity';
 import { careerRng } from './seed';
 import { generateCoach } from './coach';
+import { lengthOf, type CareerLength } from './length';
+import type { Offer } from './offers';
+import { headToHead, MAX_MEETINGS, nextGrudge, tonight, withMeetings } from './rivals';
+import { settleDeals } from './sponsors';
 import { initialCareerState, type CareerState } from '../state/store';
 
 export interface ProgressionBalance extends RetirementBalance {
   purseWinBonus: number;
   hypeGainWin: number;
   hypeLossLoss: number;
-  rankingMoveOnWin: number;
-  rankingMoveOnLoss: number;
+  rankingDropUpset: number;
   unrankedEntryRanking: number;
   injuryChanceOnWin: number;
   injuryChanceOnLoss: number;
@@ -44,33 +47,71 @@ function resolveOutcome(playerId: string, result: FightResult): FightOutcome {
   return result.winnerId === playerId ? 'win' : 'loss';
 }
 
-function nextRanking(
-  currentRanking: number | null,
+/**
+ * M12: the ladder moves by who you beat, not by a fixed count. Beating a
+ * better-ranked man takes his rung; beating anyone else is worth one. Losing to
+ * a better man costs one rung and losing to a lesser one costs three, which is
+ * what makes the bold card on a slate different from the safe one.
+ */
+export function nextRanking(
+  career: Pick<CareerState, 'ranking' | 'length'>,
+  offer: Pick<Offer, 'kind' | 'ranking'>,
   outcome: FightOutcome,
   balance: ProgressionBalance,
 ): number | null {
-  if (outcome === 'draw') return currentRanking;
-  if (currentRanking === null) {
-    return outcome === 'win' ? balance.unrankedEntryRanking : null;
+  const current = career.ranking;
+  const depth = balance.unrankedEntryRanking;
+  if (offer.kind === 'title') {
+    return outcome === 'loss' ? Math.min(depth, 1 + lengthOf(career.length).step) : 1;
   }
-  if (outcome === 'win') return Math.max(1, currentRanking - balance.rankingMoveOnWin);
-  // Loop 8.6: the floor the ladder screen made visible.
-  //
-  // This line was `currentRanking + rankingMoveOnLoss`, unbounded, since Loop
-  // 3.4. The ladder is `unrankedEntryRanking` rungs deep (§4: "~#15 to the
-  // title"), so a #15 who lost became #17 — a position off the bottom of the
-  // ladder, on a career that had no way to render one. Nothing was wrong until
-  // `#/ladder` had to answer "where is #17", and the answer is that there is no
-  // such rung.
-  //
-  // Falling past the bottom returns the fighter to UNRANKED rather than
-  // clamping them to #15. Clamping would make the bottom rung a place you
-  // cannot be dropped from, which reads as protection the ladder does not
-  // offer; unranked is what "you are no longer one of the fifteen" means, and
-  // it is recoverable on exactly the terms it was earned on — one win re-enters
-  // at `unrankedEntryRanking`, the same door every fighter comes in through.
-  const dropped = currentRanking + balance.rankingMoveOnLoss;
-  return dropped > balance.unrankedEntryRanking ? null : dropped;
+  // A beaten champion is still the first man in line for the belt he lost.
+  if (offer.kind === 'defence' || outcome === 'draw') return current;
+  if (outcome === 'win') {
+    if (current === null) return offer.ranking ?? depth;
+    return offer.ranking !== null && offer.ranking < current ? offer.ranking : Math.max(1, current - 1);
+  }
+  if (current === null) return null;
+  const better = offer.ranking !== null && offer.ranking < current;
+  const dropped = current + (better ? 1 : balance.rankingDropUpset);
+  return dropped > depth ? null : dropped;
+}
+
+function titleOutcome(kind: Offer['kind'], outcome: FightOutcome): TitleOutcome | null {
+  if (kind === 'title') return outcome === 'win' ? 'won' : 'missed';
+  if (kind === 'defence') return outcome === 'loss' ? 'lost' : 'defended';
+  return null;
+}
+
+function nextBelts(
+  belts: CareerState['belts'],
+  division: string,
+  title: TitleOutcome | null,
+  opponent: Fighter,
+  outcome: FightOutcome,
+): CareerState['belts'] {
+  const belt = belts[division] ?? { held: false, reigns: 0, defences: 0, champion: null };
+  switch (title) {
+    case 'won':
+      return { ...belts, [division]: { ...belt, held: true, reigns: belt.reigns + 1, champion: null } };
+    case 'defended':
+      return { ...belts, [division]: { ...belt, defences: belt.defences + 1 } };
+    case 'lost':
+      return { ...belts, [division]: { ...belt, held: false, champion: withMeetings(opponent, tonight(outcome)) } };
+    case 'missed':
+      // Only a champion who took it off the player is kept here by name.
+      return belt.champion?.id === opponent.id
+        ? { ...belts, [division]: { ...belt, champion: withMeetings(opponent, tonight(outcome)) } }
+        : belts;
+    default:
+      return belts;
+  }
+}
+
+/** Consecutive wins at the end of a history. */
+export function winStreak(history: readonly FightSummary[], playerId: string): number {
+  let streak = 0;
+  for (let i = history.length - 1; i >= 0 && history[i].winnerId === playerId; i--) streak++;
+  return streak;
 }
 
 function nextHype(currentHype: number, outcome: FightOutcome, balance: ProgressionBalance): number {
@@ -148,7 +189,7 @@ export function applyAftermath(
   career: CareerState,
   player: Fighter,
   result: FightResult,
-  offer: { purse: number; hypeReward: number },
+  offer: Offer,
   balance: ProgressionBalance,
   rng: RNG,
 ): CareerState {
@@ -156,7 +197,8 @@ export function applyAftermath(
 
   const purse = career.purse + Math.round(offer.purse * (outcome === 'win' ? balance.purseWinBonus : 1));
   const hype = nextHype(career.hype + (outcome === 'win' ? offer.hypeReward : 0), outcome, balance);
-  const ranking = nextRanking(career.ranking, outcome, balance);
+  const ranking = nextRanking(career, offer, outcome, balance);
+  const title = titleOutcome(offer.kind, outcome);
 
   // Loop 7.4 (§16.5): the record lives on the fighter now, not on CareerState,
   // so it is written in the same object as the injury rather than alongside it.
@@ -184,13 +226,31 @@ export function applyAftermath(
     },
   };
 
+  const summary: FightSummary = {
+    ...result.summary,
+    stakes: offer.kind,
+    division: player.weightClass,
+    ...(title ? { title } : {}),
+  };
+  const fightHistory = [...career.fightHistory, summary];
+  const met = headToHead(fightHistory, offer.opponent.id);
+  const settled = settleDeals(career.deals, {
+    outcome, method: result.method, tier: offer.tier, streak: winStreak(fightHistory, player.id),
+  });
+  const earned = settled.payouts.reduce((sum, payout) => sum + payout.amount, 0);
   return {
     ...career,
     player: updatedPlayer,
-    purse,
+    purse: purse + earned,
     hype,
     ranking,
-    fightHistory: [...career.fightHistory, result.summary],
+    fightHistory,
+    belts: nextBelts(career.belts, player.weightClass, title, offer.opponent, outcome),
+    // Beaten men leave the rung, and so does anyone met three times.
+    beaten: outcome === 'win' || met.meetings >= MAX_MEETINGS ? [...career.beaten, offer.opponent.id] : career.beaten,
+    grudge: nextGrudge(career.grudge, offer, outcome, met),
+    deals: settled.deals,
+    slate: career.slate + 1,
   };
 }
 
@@ -237,6 +297,13 @@ export interface StartCareerOptions {
    * career/identity.ts).
    */
   nickname?: string | null;
+  /** M11 identity. Absent for a fixture that does not care. */
+  stance?: Fighter['stance'];
+  signature?: string | null;
+  gear?: Gear;
+  walkout?: string;
+  /** M12. */
+  length?: CareerLength;
 }
 
 export function startCareer(
@@ -249,6 +316,11 @@ export function startCareer(
     weightClass = 'lightweight',
     face = '000000000',
     nickname,
+    stance = 'orthodox',
+    signature = null,
+    gear = { shorts: 0, gloves: 0 },
+    walkout = 'calm',
+    length = 'standard',
   }: StartCareerOptions = {},
 ): CareerState {
   // Its own addressable slot in the career stream (§16.2), so rolling it cannot
@@ -259,7 +331,12 @@ export function startCareer(
   return {
     ...initialCareerState,
     seed,
-    player: fighterFromOrigin(origin, playerId, playerName, nationality, weightClass, face, resolvedNickname),
+    player: {
+      ...fighterFromOrigin(origin, playerId, playerName, nationality, weightClass, face, resolvedNickname),
+      stance, signature, gear, walkout,
+    },
+    length,
+    homeDivision: weightClass,
     origin,
     // Loop 7.8 (§16.8): "the mentor gym is where the player starts." This is the
     // first thing that has ever read `origin.mentorGymId`, which the amateur

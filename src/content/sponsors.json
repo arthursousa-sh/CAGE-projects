@@ -1,0 +1,10 @@
+[
+  { "id": "padaria", "minHype": 0, "signing": 1500, "bonus": 2000, "condition": "show", "fights": 3 },
+  { "id": "luvas", "minHype": 0, "signing": 1000, "bonus": 4000, "condition": "win", "fights": 3, "colours": 2 },
+  { "id": "acai", "minHype": 10, "signing": 2500, "bonus": 5500, "condition": "win", "fights": 2 },
+  { "id": "autoescola", "minHype": 20, "signing": 3000, "bonus": 9000, "condition": "finish", "fights": 3 },
+  { "id": "construtora", "minHype": 30, "signing": 5000, "bonus": 8000, "condition": "streak", "fights": 4, "colours": 5 },
+  { "id": "operadora", "minHype": 40, "signing": 9000, "bonus": 7000, "condition": "show", "fights": 3, "colours": 6 },
+  { "id": "energetico", "minHype": 55, "signing": 12000, "bonus": 20000, "condition": "finish", "fights": 3, "colours": 3 },
+  { "id": "banco", "minHype": 70, "signing": 25000, "bonus": 18000, "condition": "main", "fights": 4 }
+]

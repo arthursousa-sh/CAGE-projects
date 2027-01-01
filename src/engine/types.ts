@@ -47,6 +47,12 @@ export interface FightRecord {
   noContests: number;
 }
 
+/** Palette indices (ui/portrait/palette). Cosmetic: the engine never reads it. */
+export interface Gear {
+  shorts: number;
+  gloves: number;
+}
+
 export interface Fighter {
   id: string;
   name: string;
@@ -72,6 +78,14 @@ export interface Fighter {
     health: number; // 0..100 long-term wear, distinct from in-fight health
     injuries: Injury[];
   };
+  /**
+   * M11 identity. Optional so a fighter built before M11 (an old save, a lab
+   * fixture) is still a fighter: absent means no signature and default gear.
+   * `signature` is the id of an ActionDef that carries a `signature` list.
+   */
+  signature?: string | null;
+  gear?: Gear;
+  walkout?: string;
 }
 
 // Output of the amateur wrapper. Intentionally small — everything else in the
@@ -86,6 +100,53 @@ export interface Origin {
 }
 
 export type TacticId = 'pressPace' | 'shootTakedowns' | 'protectLead' | 'headhunt' | 'balanced';
+
+// Fight-night decision prompts: the situation/action vocabulary (Loop 9.6).
+export type PromptSituation = 'feetOffence' | 'feetDefence' | 'takedownTheirs' | 'takedownYours'
+  | 'groundTop' | 'groundBottom' | 'subTheirs' | 'subYours' | 'hurtYou' | 'hurtThem';
+export type Gesture = 'tap' | 'swipe' | 'hold' | 'mash' | 'none';
+export type GamePlanId = 'groundEarly' | 'distance' | 'pressure' | 'counter' | 'wall' | 'hunt';
+export type Immediate = 'takedown' | 'defendTakedown' | 'escape' | 'sub' | 'defendSub' | 'abandon'
+  // M11: signature moves. `counterSub` answers a shot with a choke (fail: taken
+  // down); `reversal` ends on top (fail from standing: taken down).
+  | 'counterSub' | 'reversal';
+/** Window modifiers; every field belongs to the acting side. */
+export interface WindowMods {
+  ticks: number;
+  ownStriking?: number; // adds to its strikes
+  ownDefence?: number; // adds to its striking defence (standing and ground)
+  power?: number; // multiplies its power
+  drain?: number; // adds to its per-tick stamina drain
+  takedownChance?: number; // overrides its per-tick takedown chance
+  groundStriking?: number; // adds to its strikes from top
+  control?: number; // resists the opponent's escapes while it is on top
+  escape?: number; // adds to its own escapes from bottom
+}
+export interface ActionDef {
+  id: string;
+  situation: PromptSituation;
+  gesture: Gesture;
+  pillar: Pillar;
+  base: number;
+  immediate?: Immediate;
+  strikeOnSuccess?: true;
+  standOnSuccess?: true;
+  /** M11: a signature move, and the styles that can pick it. Only its owner is
+   *  offered it, at most `balance.signatureUses` times a fight. */
+  signature?: string[];
+  onSuccess: WindowMods;
+  onFail: WindowMods;
+}
+export interface GamePlan {
+  id: GamePlanId;
+  tactics: TacticId[]; // per round; the last entry repeats
+  defaults: Record<PromptSituation, string>;
+  fitsArchetypes: string[];
+  /** M10: prep (0-100) the plan needs before it can be picked. */
+  prep?: number;
+  /** M10: points on the exchange roll in the situations the plan was built for. */
+  bonus?: { situations: PromptSituation[]; points: number };
+}
 
 // Fight-week cut quality (weightcut.ts resolves this into a cutPenalty).
 // Camp-long diet/hydration management that produces this classification is
@@ -106,30 +167,42 @@ export type Tactics = Record<string, FighterPlan>;
 
 export type PositionState = 'standing' | 'clinch' | 'topControl' | 'bottomControl';
 
-export type MomentKind = 'scramble' | 'submissionEscape' | 'finishingSequence';
+// Loop 9.7: one recorded answer to a prompt. `performance` is clamped to
+// [-1, 1] by the engine; 0 is exactly the auto-resolve roll.
+export interface PromptInput {
+  action: string;
+  performance: number;
+}
 
-export type MomentOutcome = 'success' | 'fail';
+// Side a's recorded answers, keyed by the prompt's 0-based, fight-wide index.
+// An input at prompt k never changes any event before prompt k's own event —
+// the property that lets the fight re-simulate after every answer.
+export type PromptInputs = Record<number, PromptInput>;
 
-// How well the player executed a moment, -1 (worst) .. +1 (best). The engine
-// converts this into a bounded tilt on the moment's roll — see
-// balance.momentSkillSwing. 0 is neutral, i.e. exactly what the engine would
-// have rolled unaided.
-export type MomentPerformance = number;
+// Loop 9.5: a bout's tier sets its round count (balance.tiers).
+export type FightTier = 'prelim' | 'main' | 'title';
 
-// Player-moment inputs (M2, Loop 2.4), keyed by the moment's 0-based index
-// within the fight.
-//
-// simulateFight ALWAYS rolls every moment itself, so the sim owns the
-// probability (§7) and a fight with no input at all is fully playable — that
-// unaided roll is the auto-resolve path. Playing a moment by hand supplies a
-// performance here and the fight is re-simulated; the performance TILTS the
-// roll by at most momentSkillSwing, it does not dictate the result. A player
-// who executes perfectly on a badly-mismatched exchange can still lose.
-//
-// The engine consumes exactly one rng.next() per moment either way, so
-// supplying a performance changes the outcome's odds without shifting the
-// random stream — the same replay property corner calls rely on.
-export type MomentOverrides = Record<number, MomentPerformance>;
+export interface FightOptions {
+  /** Defaults to 'main'. */
+  tier?: FightTier;
+  /** Fighter id -> round -> plan (round 1 = pre-fight). A round without an
+   *  entry keeps the latest earlier plan; no entry at all falls back to
+   *  defaultPlanFor(archetype). */
+  plans?: Record<string, Record<number, GamePlanId>>;
+  /** Side a's recorded answers. */
+  prompts?: PromptInputs;
+  /** Lab hook: answers a prompt that has no recorded input. A null answer (or
+   *  no policy) leaves the plan's default action at performance 0. */
+  policy?: (situation: PromptSituation, defaultAction: string) => PromptInput | null;
+  /** Side a's corner cut work by round (Loop 9.8). true works the cut at the
+   *  start of that round, forgoing the round's instructions; false declines; a
+   *  round without an entry follows the automatic rule (level >=
+   *  balance.cutWorkAutoLevel). */
+  cutWork?: Record<number, boolean>;
+  /** M10: side a's preparation for this opponent, 0-100. Adds to every prompt
+   *  roll (balance.prepBonus at 100) and feeds the gesture windows. */
+  prep?: number;
+}
 
 export type FightEvent =
   | { t: 'strike'; by: string; kind: string; landed: boolean; damage: number; round: number }
@@ -138,10 +211,30 @@ export type FightEvent =
   | { t: 'knockdown'; who: string; round: number }
   | { t: 'submissionAttempt'; by: string; escaped: boolean; round: number }
   | { t: 'cornerCall'; round: number; tacticId: string }
-  // index: 0-based position of this moment within the fight — the key a
-  // MomentOverrides entry uses. played: true when the outcome came from the
-  // player rather than the engine's own roll.
-  | { t: 'playerMoment'; round: number; index: number; kind: MomentKind; outcome: MomentOutcome; played: boolean }
+  // Side a's game plan: round 1, and every later round where it changes.
+  | { t: 'gamePlan'; round: number; who: string; planId: GamePlanId }
+  // A decision exchange both corners took part in (Loop 9.7). index: 0-based
+  // and fight-wide — the key a PromptInputs entry uses. action/opponentAction:
+  // side a's and side b's actions. played: true only when a recorded input
+  // existed for this index. self: side a's state at the moment of the prompt.
+  | {
+      t: 'prompt';
+      round: number;
+      index: number;
+      situation: PromptSituation;
+      action: string;
+      opponentAction: string;
+      outcome: 'success' | 'fail';
+      played: boolean;
+      self: { stamina: number; hurt: boolean; cut: number };
+      /** M11: present when side a's signature move can answer this prompt. */
+      signature?: true;
+    }
+  // Loop 9.8. A landed strike opened (or worsened) a cut on `who`; level is the
+  // cut's new level, 1..3.
+  | { t: 'cut'; round: number; who: string; level: number }
+  // The corner worked `who`'s cut at the start of `round`; level is after the work.
+  | { t: 'cutWork'; round: number; who: string; level: number }
   | { t: 'roundEnd'; round: number; scoreA: number; scoreB: number; staminaA: number; staminaB: number }
   // Emitted every balance.ticksPerCheck ticks (DESIGN.md §6.6a) — a
   // player-legible "what happened this minute" report over the round's
@@ -172,6 +265,10 @@ export type FightMethod = 'KO' | 'TKO' | 'SUB' | 'UD' | 'SD' | 'MD' | 'DRAW';
 
 // Compact, persistable fight outcome. The full event log is discarded after
 // playback (DESIGN.md Appendix B) — this is what actually gets saved.
+/** M12: why a fight was made. */
+export type FightStakes = 'regular' | 'title' | 'defence' | 'rematch' | 'trilogy';
+export type TitleOutcome = 'won' | 'lost' | 'defended' | 'missed';
+
 export interface FightSummary {
   seed: string;
   fighterAId: string;
@@ -208,6 +305,12 @@ export interface FightSummary {
   opponentNickname: string | null;
   /** The narration line that fired at the bout's highest-salience beat. */
   headline: string;
+  /** M12: what the bout was for. Absent on fights filed before M12. */
+  stakes?: FightStakes;
+  /** M12: what happened to the belt, seen from the player's side. */
+  title?: TitleOutcome;
+  /** M13: the division it was fought in. */
+  division?: string;
 }
 
 // simulateFight's return value — the engine's public output (DESIGN.md §4.4).
