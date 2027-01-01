@@ -1,7 +1,7 @@
 // FightWeek.tsx — M10: the camp is over. The scale says how it went, the plans
 // say what it bought, and the only way on is through the door.
 
-import { cutQualityOf } from '../../../career/weightcut';
+import { cutLabel, cutQualityOf } from '../../../career/weightcut';
 import { plansAt } from '../../../career/prep';
 import { balance } from '../../../content';
 import { roundsFor } from '../../../engine';
@@ -23,7 +23,8 @@ export function FightWeek() {
   const career = useCageStore((s) => s.career);
   const player = career.player!;
   const { offer, prep } = career.booking!;
-  const clean = cutQualityOf(career) === 'clean';
+  const quality = cutQualityOf(career);
+  const clean = quality === 'clean';
   const big = offer.kind !== 'regular';
 
   return (
@@ -44,7 +45,7 @@ export function FightWeek() {
       <Tip id="fightWeek">{t('tip.fightWeek')}</Tip>
       <Sheet title={t('camp.week.scale')}>
         <p class={styles.scale}>
-          <Tag tone={clean ? 'good' : 'bad'}>{t(clean ? 'content.cut.clean' : 'content.cut.botched')}</Tag>
+          <Tag tone={clean ? 'good' : 'bad'}>{cutLabel(quality)}</Tag>
           <span>
             {clean ? t('camp.week.clean') : t('camp.week.botched', { n: formatNumber(Math.round((1 - balance.cutPenaltyBotched) * 100)) })}
           </span>

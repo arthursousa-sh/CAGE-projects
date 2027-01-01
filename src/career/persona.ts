@@ -143,9 +143,6 @@ export function autoPersona(seed: string, style: StyleId, nationality = 'Brazil'
   };
 }
 
-/** What a player may change when everybody must fight the same fighter (§8.5). */
-export type Cosmetics = Pick<Persona, 'name' | 'nickname' | 'gear' | 'walkout'>;
-
 /** Turn an amateur record, a face and an identity into a pro career. */
 export function openCareer(input: {
   seed: string;
