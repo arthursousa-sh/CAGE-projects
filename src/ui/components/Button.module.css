@@ -37,8 +37,10 @@
   border-color: var(--action);
 }
 
-.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--action) 86%, var(--ground));
+@media (hover: hover) {
+  .primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--action) 86%, var(--ground));
+  }
 }
 
 /* Ghost — the secondary action. A ruled outline, which is what a form's optional
@@ -49,9 +51,11 @@
   border-color: var(--hairline);
 }
 
-.ghost:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  border-color: var(--text-soft);
+@media (hover: hover) {
+  .ghost:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    border-color: var(--text-soft);
+  }
 }
 
 /* Stamp — the destructive/consequential action, dressed as a rubber stamp. Display
@@ -67,11 +71,19 @@
   text-transform: uppercase;
 }
 
-.stamp:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--mark) 12%, transparent);
+@media (hover: hover) {
+  .stamp:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mark) 12%, transparent);
+  }
 }
 
 .block {
   display: flex;
   width: 100%;
+}
+
+.link {
+  box-sizing: border-box;
+  text-align: center;
+  text-decoration: none;
 }

@@ -1,0 +1,66 @@
+.root {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.label {
+  display: block;
+  margin-bottom: var(--sp-1);
+  font-weight: 600;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--sp-2);
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--text-soft);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface) 70%, var(--on-outcome));
+  font-size: 1rem;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--mark);
+}
+
+.problem {
+  margin-top: var(--sp-1);
+  font-weight: 600;
+  color: var(--mark-text);
+}
+
+.hint {
+  margin: var(--sp-1) 0;
+  color: var(--text-soft);
+}
+
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.idea {
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  font-size: var(--t-2);
+}
+
+.idea[aria-pressed='true'] {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-text);
+}
+
+.more {
+  border-style: dashed;
+}

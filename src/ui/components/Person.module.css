@@ -1,0 +1,21 @@
+.root {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: var(--sp-3);
+  align-items: center;
+  margin: 0 0 var(--sp-5);
+}
+
+.line {
+  position: relative;
+  padding: var(--sp-3);
+  border: 1px solid var(--hairline);
+  background: var(--surface-alt);
+  font-size: var(--t-3);
+}
+
+.who {
+  margin-top: var(--sp-1);
+  font-size: var(--t-2);
+  color: var(--text-soft);
+}

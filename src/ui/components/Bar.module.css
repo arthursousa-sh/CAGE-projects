@@ -1,0 +1,65 @@
+.root {
+  --bar: var(--corner-fill, var(--meter));
+  min-width: 0;
+}
+
+.warn {
+  --bar: var(--strain);
+}
+
+.good {
+  --bar: var(--won);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.label {
+  font-size: var(--t-2);
+  color: var(--text);
+}
+
+.value {
+  font-family: var(--font-mono);
+  font-size: var(--t-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.track {
+  position: relative;
+  display: flex;
+  height: 8px;
+  margin-top: 2px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.fill,
+.gain {
+  height: 100%;
+  background: var(--bar);
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.gain {
+  background: var(--gain);
+}
+
+.goal {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  background: var(--text);
+}
+
+.note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--t-1);
+  color: var(--text-soft);
+}

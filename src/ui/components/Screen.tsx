@@ -66,6 +66,8 @@ interface ScreenProps {
    * makes forgetting impossible.
    */
   noStamp?: boolean;
+  /** M16: the one thing to do next, held in reach of a thumb. */
+  action?: ComponentChildren;
   children: ComponentChildren;
 }
 
@@ -98,7 +100,7 @@ function useDailyStamp(register: Register, noStamp: boolean | undefined): string
   return isDailySeed(seed) ? seed : null;
 }
 
-export function Screen({ register, id, eyebrow, title, wide, plate, back, noStamp, children }: ScreenProps) {
+export function Screen({ register, id, eyebrow, title, wide, plate, back, noStamp, action, children }: ScreenProps) {
   const dailyDate = useDailyStamp(register, noStamp);
 
   const classes = [
@@ -108,6 +110,7 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, noStam
     // figures on arena black — no document, the ground goes edge to edge.
     register === 'file' ? styles.document : '',
     wide ? styles.wide : '',
+    action ? styles.withAction : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -150,6 +153,7 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, noStam
           </header>
         )}
         {children}
+        {action && <div class={styles.action}>{action}</div>}
       </div>
     </div>
   );

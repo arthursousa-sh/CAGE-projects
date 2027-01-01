@@ -1,153 +1,180 @@
-// ChargenWrapper.tsx — Loop 4.3: the amateur wrapper (DESIGN.md §9.1). Six
-// formative moments, fiction-only choices — this screen never renders a
-// statDelta, a point total, or a running attribute number. Loop 4.4 adds
-// the payoff: once the montage is done, RevealScreen takes over with the
-// numbers the montage withheld, and only then does the player commit to a
-// pro debut. Loop 6.5 adds step 0 ahead of the six moments — "who's in the
-// mirror" — where the player authors their own FaceCode via PortraitEditor
-// before the montage begins; that authored face is what flows into
-// startCareer, replacing the seeded-but-unedited roll this screen used to make
-// on its own. Loop 6.7 rebuilds the moment-choice step on the component kit —
-// each moment is a Sheet, each option a full-width ghost Button with the
-// fiction as its subtitle. The "Moment N of M" caption is a step counter, not
-// a statline, so it does not trip §9.1's no-numbers rule (DESIGN.md §9.1 —
-// that rule is about live stat deltas, and §9.1 explicitly clears the
-// portrait step on the same grounds).
+// ChargenWrapper.tsx — M11: making somebody. Five steps on one route: who he is,
+// what he looks like, the six amateur moments, how he fights, and the licence.
+// Nothing is saved on the way: it is two minutes, and abandoning it costs them.
 
-import { useMemo, useState } from 'preact/hooks';
-import { t } from '../../i18n';
-import type { MomentOption } from '../../state/schema';
-import { amateurMoments } from '../../content';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { buildOriginFromChoices } from '../../career/origin';
-import { startCareer } from '../../career/progression';
-import { originRng, rollCareerSeed } from '../../career/seed';
-import { Button } from '../components/Button';
-import { Screen } from '../components/Screen';
-import { Sheet } from '../components/Sheet';
-import { PortraitEditor } from '../portrait/PortraitEditor';
-import { useCageStore } from '../../state/store';
-import { navigate } from '../../router';
+import {
+  autoPersona, NATIONALITIES, nameProblem, openCareer, randomName, signaturesFor, styleFromOrigin, STYLES, type Persona, type StyleId,
+} from '../../career/persona';
+import { careerRng, originRng, rollCareerSeed } from '../../career/seed';
+import { amateurMoments, balance } from '../../content';
+import { formatNumber, t, type MessageKey } from '../../i18n';
+import { actionName, archetypeName, nationalityName } from '../../i18n/content';
+import { navigate, scrollToTop } from '../../router';
 import { HUB_ROUTE, NEW_RUN_ROUTE } from '../../routes';
+import type { MomentOption } from '../../state/schema';
+import { useCageStore } from '../../state/store';
+import { Button } from '../components/Button';
+import { ChoiceCard } from '../components/ChoiceCard';
+import { FlagChip } from '../components/FlagChip';
+import { NameFields } from '../components/NameFields';
+import { Options } from '../components/Options';
+import { Screen } from '../components/Screen';
+import { Segmented } from '../components/Segmented';
+import { PortraitEditor } from '../portrait/PortraitEditor';
+import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
+import { play } from '../sound/play';
 import { RevealScreen } from './RevealScreen';
+import styles from './ChargenWrapper.module.css';
+
+const STEPS = ['who', 'look', 'origin', 'style', 'licence'] as const;
+type Step = (typeof STEPS)[number];
 
 export function ChargenWrapper() {
   const setCareer = useCageStore((s) => s.setCareer);
-  const [face, setFace] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<MomentOption[]>([]);
-  // Loop 7.1: chargen owns the career's seed, rolled once when the screen
-  // mounts and carried through to startCareer — so the face the editor opens on
-  // is part of the same reproducible run as everything after it, rather than a
-  // `chargen-face-${Date.now()}` roll belonging to nothing (§16.2).
+  const length = useCageStore((s) => s.draftLength);
   const seed = useMemo(() => rollCareerSeed(), []);
+  const rng = useMemo(() => careerRng(`${seed}:draft`, 'persona', 0), [seed]);
   const faceRng = useMemo(() => originRng(seed), [seed]);
+  const [step, setStep] = useState<Step>('who');
+  const [persona, setPersona] = useState<Persona>(() => autoPersona(seed, 'allrounder'));
+  const [face, setFace] = useState(() => serializeFaceCode(faceFromSeed(faceRng)));
+  const [typedName, setTypedName] = useState(false);
+  const [chosen, setChosen] = useState<MomentOption[]>([]);
+  const origin = useMemo(
+    () => (chosen.length >= amateurMoments.length ? buildOriginFromChoices(chosen) : null),
+    [chosen],
+  );
+  const suggested = origin ? styleFromOrigin(origin) : null;
+  useEffect(scrollToTop, [step, chosen.length]);
 
-  const momentIndex = chosen.length;
-  const done = face !== null && momentIndex >= amateurMoments.length;
-  const moment = face !== null && !done ? amateurMoments[momentIndex] : null;
-  const origin = useMemo(() => (done ? buildOriginFromChoices(chosen) : null), [done, chosen]);
+  const patch = (next: Partial<Persona>) => setPersona((held) => ({ ...held, ...next }));
+  const pickStyle = (style: StyleId) => patch({ style, signature: signaturesFor(style)[0].id });
 
-  function choose(option: MomentOption) {
-    setChosen((prev) => [...prev, option]);
+  function back() {
+    if (step === 'who') navigate(NEW_RUN_ROUTE);
+    else if (step === 'origin' && chosen.length > 0) setChosen((held) => held.slice(0, -1));
+    else if (step === 'style') {
+      setChosen((held) => held.slice(0, -1));
+      setStep('origin');
+    } else setStep(STEPS[STEPS.indexOf(step) - 1]);
   }
 
-  function beginProCareer() {
-    if (!origin || !face) return;
-    setCareer(startCareer(origin, seed, 'player-1', t('newrun.defaultName'), { face }));
-    navigate(HUB_ROUTE);
+  function answer(option: MomentOption) {
+    play('card');
+    const next = [...chosen, option];
+    setChosen(next);
+    if (next.length < amateurMoments.length) return;
+    pickStyle(styleFromOrigin(buildOriginFromChoices(next)));
+    setStep('style');
   }
 
-  /**
-   * Loop 8.1 (§16.3 rows 3–5): a step back through chargen.
-   *
-   * Moment N returns to moment N−1 by dropping the last choice; moment 1 returns
-   * to the portrait step; the portrait step leaves chargen entirely. The reveal
-   * returns to moment 6 the same way, which is §16.3's "← re-roll the montage" —
-   * the player re-reads the last choice they made rather than the whole run,
-   * because dropping all six would be a restart wearing a back arrow.
-   *
-   * Nothing is persisted at any point: §16.3 row 3, "no partial chargen is
-   * saved". So stepping back only ever moves this component's own state.
-   */
-  function stepBack() {
-    if (chosen.length > 0) {
-      setChosen((prev) => prev.slice(0, -1));
-      return;
-    }
-    if (face !== null) {
-      setFace(null);
-      return;
-    }
-    // §16.3 row 3: "← new run (abandons)". Loop 8.1 sent this to the title
-    // because `#/new` did not exist; Loop 8.3 builds it, so leaving chargen now
-    // returns to the screen the player entered it from rather than skipping past
-    // it to the front door. The other two paths are one click away there, which
-    // is the point — backing out of the wrapper is most often a player deciding
-    // they wanted the skip path instead.
-    navigate(NEW_RUN_ROUTE);
-  }
-
-  // §16.3 rows 3–5's back column, resolved to one label per step. Chargen is one
-  // route with several steps, so the affordance is a control over local state
-  // rather than a link — but it reads and behaves like every other back path.
-  const backLabel =
-    chosen.length > 0
-      ? t('chargen.back.previous')
-      : face !== null
-        ? t('chargen.back.mirror')
-        : t('chargen.back.new');
-
-  if (done && origin && face) {
+  if (step === 'licence' && origin) {
     return (
       <RevealScreen
-        origin={origin}
-        face={face}
-        onBeginCareer={beginProCareer}
-        onRedoMontage={stepBack}
+        career={openCareer({ seed, origin, face, persona, length })}
+        title={t('reveal.title')}
+        onBegin={(career) => { setCareer(career); navigate(HUB_ROUTE); }}
+        back={{ label: t('reveal.redo'), onClick: back }}
       />
     );
   }
 
-  if (face === null) {
+  const shell = {
+    register: 'file' as const,
+    id: 'chargen-wrapper',
+    eyebrow: t('chargen.step', { n: formatNumber(STEPS.indexOf(step) + 1), total: formatNumber(STEPS.length) }),
+    back: { label: t(step === 'who' ? 'chargen.back.new' : 'chargen.back.previous'), onClick: back },
+  };
+
+  if (step === 'who') {
+    const valid = nameProblem(persona.name, 'name') === null && nameProblem(persona.nickname ?? '', 'nickname') === null;
     return (
       <Screen
-        register="file"
-        id="chargen-wrapper"
-        title={t('chargen.mirror.title')}
-        back={{ label: backLabel, onClick: stepBack }}
+        {...shell} key="who" title={t('chargen.who.title')}
+        action={<Button variant="primary" block disabled={!valid} onClick={() => setStep('look')} data-next-step>{t('chargen.next')}</Button>}
       >
-        <PortraitEditor rng={faceRng} onConfirm={setFace} />
+        <div class={styles.fields}>
+          <div>
+            <h2 class={styles.heading}>{t('chargen.nationality')}</h2>
+            <Options
+              grid label={t('chargen.nationality')} value={persona.nationality} onPick={(nationality) => patch({ nationality, ...(typedName ? {} : { name: randomName(rng, nationality) }) })}
+              options={NATIONALITIES.map((id) => ({ id, label: nationalityName(id), icon: <FlagChip nationality={id} /> }))}
+            />
+          </div>
+          <NameFields
+            key={persona.nationality}
+            name={persona.name} nickname={persona.nickname ?? ''} nationality={persona.nationality} style={persona.style} rng={rng}
+            onName={(name, typed) => { setTypedName(typed); patch({ name }); }} onNickname={(nickname) => patch({ nickname })}
+          />
+          <div>
+            <h2 class={styles.heading}>{t('chargen.stance')}</h2>
+            <Segmented
+              label={t('chargen.stance')} value={persona.stance} onPick={(stance) => patch({ stance })}
+              options={(['orthodox', 'southpaw'] as const).map((id) => ({ id, label: t(`chargen.stance.${id}`) }))}
+            />
+          </div>
+        </div>
+      </Screen>
+    );
+  }
+
+  if (step === 'look') {
+    return (
+      <Screen
+        {...shell} key="look" title={t('chargen.look.title')}
+        action={<Button variant="primary" block onClick={() => setStep('origin')} data-next-step>{t('chargen.next')}</Button>}
+      >
+        <PortraitEditor
+          face={face} gear={persona.gear} stance={persona.stance}
+          onChange={(next) => { if (next.face) setFace(next.face); if (next.gear) patch({ gear: next.gear }); }}
+          onRandomize={() => { play('card'); setFace(serializeFaceCode(faceFromSeed(faceRng))); }}
+        />
+      </Screen>
+    );
+  }
+
+  if (step === 'origin') {
+    const moment = amateurMoments[Math.min(chosen.length, amateurMoments.length - 1)];
+    return (
+      <Screen {...shell} key={`origin-${moment.id}`} title={t('chargen.origin.title')}>
+        <p class={styles.count}>{t('chargen.moment', { n: formatNumber(chosen.length + 1), total: formatNumber(amateurMoments.length) })}</p>
+        <p class={styles.prompt}>{moment.prompt}</p>
+        <div class={styles.options}>
+          {moment.options.map((option) => (
+            <ChoiceCard key={option.id} label={option.label} consequence={option.text} story onChoose={() => answer(option)} />
+          ))}
+        </div>
       </Screen>
     );
   }
 
   return (
     <Screen
-      register="file"
-      id="chargen-wrapper"
-      title={t('chargen.origin.title')}
-      back={{ label: backLabel, onClick: stepBack }}
+      {...shell} key="style" title={t('chargen.style.title')}
+      action={<Button variant="primary" block onClick={() => setStep('licence')} data-next-step>{t('chargen.next')}</Button>}
     >
-      {moment && (
-        <Sheet caption={t('chargen.moment', { n: momentIndex + 1, total: amateurMoments.length })}>
-          <p style={{ marginBottom: 'var(--sp-4)' }}>{moment.prompt}</p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)' }}>
-            {moment.options.map((option) => (
-              <Button
-                key={option.id}
-                variant="ghost"
-                block
-                onClick={() => choose(option)}
-                style={{ flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', height: 'auto', padding: 'var(--sp-3)' }}
-              >
-                <strong>{option.label}</strong>
-                <span style={{ fontSize: 'var(--t-2)', color: 'var(--text-soft)', fontWeight: 400 }}>
-                  {option.text}
-                </span>
-              </Button>
-            ))}
-          </div>
-        </Sheet>
-      )}
+      <div class={styles.fields}>
+        <div>
+          <h2 class={styles.heading}>{t('chargen.style.pick')}</h2>
+          <Options
+            label={t('chargen.style.pick')} value={persona.style} onPick={pickStyle}
+            options={STYLES.map((id) => ({
+              id, label: archetypeName(id), hint: t(`content.style.${id}.blurb`),
+              flag: id === suggested ? t('chargen.style.suggested') : undefined,
+            }))}
+          />
+        </div>
+        <div>
+          <h2 class={styles.heading}>{t('chargen.signature.pick')}</h2>
+          <p class={styles.soft}>{t('chargen.signature.hint', { n: formatNumber(balance.signatureUses) })}</p>
+          <Options
+            label={t('chargen.signature.pick')} value={persona.signature} onPick={(signature) => patch({ signature })}
+            options={signaturesFor(persona.style).map(({ id }) => ({ id, label: actionName(id), hint: t(`content.signature.${id}` as MessageKey) }))}
+          />
+        </div>
+      </div>
     </Screen>
   );
 }

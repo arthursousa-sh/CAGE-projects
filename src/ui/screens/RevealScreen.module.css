@@ -1,35 +1,50 @@
-/* RevealScreen — Loop 6.11: the portrait/radar pair and the stamped
- * archetype/weakness license, on the component kit. */
-
-.body {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-5);
-  margin-bottom: var(--sp-4);
+.licence {
+  display: grid;
+  grid-template-columns: 136px 1fr;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
 }
 
-.portraitCol {
-  flex-shrink: 0;
-}
-
-.radarCol {
-  flex: 1;
+.id {
+  display: grid;
+  align-content: center;
+  gap: var(--sp-1);
   min-width: 0;
 }
 
-.license {
+.name {
+  font-size: var(--t-5);
+  overflow-wrap: anywhere;
+}
+
+.nickname {
+  font-size: var(--t-3);
+  font-style: italic;
+}
+
+.meta {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-3);
+  gap: var(--sp-2);
 }
 
-.overall {
-  font-family: var(--font-mono);
-  font-size: var(--t-2);
-  color: var(--text-soft);
+.stamp {
+  margin-top: var(--sp-2);
 }
 
-.weakness {
+.bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3) var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+.heading {
+  margin-bottom: var(--sp-2);
+  font-size: var(--t-4);
+}
+
+.plan {
+  margin: var(--sp-4) 0;
   color: var(--text-soft);
 }

@@ -16,6 +16,7 @@ import { useCageStore } from '../../state/store';
 import { wipeSave } from '../../state/session';
 import {
   MOTION_OPTIONS,
+  SOUND_OPTIONS,
   SPEED_OPTIONS,
   TEXT_SIZE_OPTIONS,
   type Settings,
@@ -26,7 +27,10 @@ import { Button } from '../components/Button';
 import { FormRow } from '../components/FormRow';
 import { KeyMapRows } from '../components/KeyMap';
 import { Screen } from '../components/Screen';
+import { Segmented } from '../components/Segmented';
 import { Sheet } from '../components/Sheet';
+import { play } from '../sound/play';
+import styles from './SettingsScreen.module.css';
 
 // §16.3 row 15: "← wherever it was opened from". Session-only, like the route
 // itself (§16.2): the link that opens settings records where it was, and a cold
@@ -56,31 +60,21 @@ const LABELS: Record<string, MessageKey> = {
   off: 'settings.opt.off',
 };
 
-function Choice<T extends string>({
-  label,
-  options,
-  value,
-  onPick,
-}: {
+/** Volume shares two ids with other settings and none of their words. */
+const SOUND_LABELS: Record<string, MessageKey> = {
+  off: 'settings.opt.soundOff', low: 'settings.opt.low', normal: 'settings.opt.soundNormal', high: 'settings.opt.high',
+};
+
+function Choice<T extends string>({ label, options, value, onPick, names = LABELS }: {
   label: string;
   options: readonly T[];
   value: T;
   onPick: (v: T) => void;
+  names?: Record<string, MessageKey>;
 }) {
   return (
     <FormRow label={label}>
-      <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
-        {options.map((option) => (
-          <Button
-            key={option}
-            variant={option === value ? 'primary' : 'ghost'}
-            aria-pressed={option === value}
-            onClick={() => onPick(option)}
-          >
-            {t(LABELS[option] as MessageKey)}
-          </Button>
-        ))}
-      </div>
+      <Segmented label={label} options={options.map((id) => ({ id, label: t(names[id]) }))} value={value} onPick={onPick} />
     </FormRow>
   );
 }
@@ -116,6 +110,13 @@ export function SettingsScreen() {
         <Choice label={t('settings.textSize')} options={TEXT_SIZE_OPTIONS} value={settings.textSize} onPick={set('textSize')} />
       </Sheet>
 
+      <Sheet title={t('settings.sound.title')}>
+        <Choice
+          label={t('settings.sound')} options={SOUND_OPTIONS} value={settings.sound} names={SOUND_LABELS}
+          onPick={(sound) => { update({ sound }); window.setTimeout(() => play('bell'), 60); }}
+        />
+      </Sheet>
+
       <Sheet title={t('settings.fight.title')}>
         <Choice label={t('settings.speed')} options={SPEED_OPTIONS} value={settings.speed} onPick={set('speed')} />
         <Choice
@@ -138,9 +139,11 @@ export function SettingsScreen() {
         </FormRow>
       </Sheet>
 
-      <Sheet title={t('settings.keyboard.title')} caption={t('settings.keyboard.caption')}>
-        <KeyMapRows />
-      </Sheet>
+      <div class={styles.keyboard}>
+        <Sheet title={t('settings.keyboard.title')} caption={t('settings.keyboard.caption')}>
+          <KeyMapRows />
+        </Sheet>
+      </div>
 
       <Sheet title={t('settings.save.title')}>
         {!hasCareer ? (

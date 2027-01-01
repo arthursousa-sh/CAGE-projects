@@ -178,7 +178,7 @@ export interface NarrationPool {
 export const SLOT_NAMES = [
   'A', 'B', 'NICK_A', 'NICK_B', 'LAST_A', 'LAST_B', 'GYM_A', 'GYM_B',
   'X', 'Y', 'NICK_X', 'NICK_Y', 'LAST_X', 'LAST_Y', 'GYM_X', 'GYM_Y',
-  'R', 'N', 'TECH',
+  'R', 'N', 'TECH', 'SIG',
 ] as const;
 
 export type SlotName = (typeof SLOT_NAMES)[number];
@@ -193,6 +193,7 @@ export const OPTIONAL_SLOT_TAGS: Readonly<Record<string, string>> = Object.freez
   GYM_B: 'needsGym',
   GYM_X: 'needsGym',
   GYM_Y: 'needsGym',
+  SIG: 'needsSignature',
 });
 
 /** Every `{SLOT}` referenced by a template, in order of appearance. */

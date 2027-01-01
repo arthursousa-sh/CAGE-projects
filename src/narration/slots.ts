@@ -30,6 +30,8 @@ export interface FighterView {
   gym: string | null;
   /** Displayed record, e.g. "12-3". Fills `{N}`. */
   record: string;
+  /** M11: the signature move, as it reads mid-sentence; null without one. */
+  signature?: string | null;
 }
 
 export interface SlotContext {
@@ -88,6 +90,7 @@ function slotValue(slot: string, context: SlotContext): string | null {
     case 'R': return String(context.round);
     case 'N': return context.a.record;
     case 'TECH': return context.technique ?? null;
+    case 'SIG': return context.a.signature ?? null;
     default: return null;
   }
 }

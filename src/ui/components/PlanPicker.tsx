@@ -3,9 +3,9 @@
 // which at low fight IQ can be a false read (§16.5), shown with equal confidence.
 
 import type { PlanOption } from '../../career/plans';
-import type { GamePlanId } from '../../engine/types';
-import { t } from '../../i18n';
-import { descriptorLabel } from '../../i18n/content';
+import type { GamePlan, GamePlanId } from '../../engine/types';
+import { formatNumber, t } from '../../i18n';
+import { descriptorLabel, planName } from '../../i18n/content';
 import { ChoiceCard } from './ChoiceCard';
 import { FightSheet, SheetFooter } from './FightSheet';
 import styles from './FightSheet.module.css';
@@ -14,11 +14,13 @@ interface PlanPickerProps {
   options: PlanOption[];
   /** What "Automático" picks: the fighter's own plan. */
   defaultPlan: GamePlanId;
+  /** M10: the next plan more preparation would have opened. */
+  locked: GamePlan | null;
   onChoose: (plan: GamePlanId) => void;
   onSkip: () => void;
 }
 
-export function PlanPicker({ options, defaultPlan, onChoose, onSkip }: PlanPickerProps) {
+export function PlanPicker({ options, defaultPlan, locked, onChoose, onSkip }: PlanPickerProps) {
   return (
     <FightSheet
       kind="plan"
@@ -45,6 +47,9 @@ export function PlanPicker({ options, defaultPlan, onChoose, onSkip }: PlanPicke
           </ChoiceCard>
         ))}
       </div>
+      {locked && (
+        <p class={styles.text}>{t('prompts.plan.locked', { n: formatNumber(locked.prep ?? 0), plan: planName(locked.id) })}</p>
+      )}
       <SheetFooter
         autoHint={t('prompts.plan.autoHint', { plan: t(`prompts.plan.${defaultPlan}.name`) })}
         onAuto={() => onChoose(defaultPlan)}

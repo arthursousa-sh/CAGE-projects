@@ -23,10 +23,12 @@ interface FightSheetProps {
   /** For the driver and tests: which prompt or which round this is. */
   promptIndex?: number;
   round?: number;
+  /** Whoever is talking. */
+  portrait?: ComponentChildren;
   children: ComponentChildren;
 }
 
-export function FightSheet({ kind, label, eyebrow, title, promptIndex, round, children }: FightSheetProps) {
+export function FightSheet({ kind, label, eyebrow, title, promptIndex, round, portrait, children }: FightSheetProps) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     // The gesture pad takes focus itself (GesturePad autoFocus).
@@ -44,8 +46,13 @@ export function FightSheet({ kind, label, eyebrow, title, promptIndex, round, ch
       data-round={round}
     >
       <div class={styles.inner}>
-        <p class={styles.eyebrow}>{eyebrow}</p>
-        <h2 class={styles.title}>{title}</h2>
+        <header class={styles.head}>
+          {portrait}
+          <div>
+            <p class={styles.eyebrow}>{eyebrow}</p>
+            <h2 class={styles.title}>{title}</h2>
+          </div>
+        </header>
         {children}
       </div>
     </section>

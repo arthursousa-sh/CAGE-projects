@@ -84,3 +84,19 @@
   padding-left: var(--sp-3);
   border-left: 2px solid var(--hairline);
 }
+
+/* A decision is open below: only the line that set it up. */
+.compact {
+  min-height: 0;
+  padding: var(--sp-2) 0;
+}
+
+.compact .depth0,
+.compact .depth1 {
+  display: none;
+}
+
+.compact .depth2 {
+  font-size: var(--t-3);
+  line-height: 1.3;
+}

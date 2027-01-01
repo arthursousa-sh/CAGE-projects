@@ -34,8 +34,8 @@
   touch-action: none;
 }
 
-.gesture .eyebrow,
-.gesture .title,
+.gesture .head,
+.gesture .studied,
 .gesture .footer {
   margin-inline: 24px;
 }
@@ -110,4 +110,32 @@
   display: grid;
   gap: var(--sp-2);
   margin-top: var(--sp-3);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.head .title {
+  margin-bottom: 0;
+}
+
+.studied {
+  margin-bottom: var(--sp-2);
+  color: var(--mark-alt);
+}
+
+/* M14: the sheet arrives; it does not blink into place. */
+.sheet {
+  animation: rise var(--dur-base) var(--ease);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
 }

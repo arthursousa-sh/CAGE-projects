@@ -22,7 +22,6 @@ export const KEY_MAP: readonly (readonly [keys: string, action: string])[] = [
   [t('keys.key.space'), t('keys.action.play')],
   ['→', t('keys.action.step')],
   [t('keys.key.any'), t('keys.action.skip')],
-  ['← → ↑ ↓ · Home · End', t('keys.action.camp')],
   ['?', t('keys.action.open')],
   ['Esc', t('keys.action.close')],
 ];

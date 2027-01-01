@@ -24,9 +24,11 @@
     border-color var(--dur-fast) var(--ease);
 }
 
-.root:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  border-color: var(--text-soft);
+@media (hover: hover) {
+  .root:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    border-color: var(--text-soft);
+  }
 }
 
 .root:disabled {
@@ -74,6 +76,13 @@
   color: var(--text-soft);
 }
 
+/* With nobody speaking, the label is the sentence. */
+.loud {
+  font-size: var(--t-3);
+  font-weight: 700;
+  color: var(--text);
+}
+
 /* The chip is mono because it is a stated cost, and costs are data. */
 .chip {
   font-family: var(--font-mono);
@@ -83,4 +92,10 @@
   border: 1px solid var(--hairline);
   border-radius: var(--radius-control);
   padding: 0 var(--sp-1);
+}
+
+/* M11: an amateur moment says what happened, not what it cost. */
+.story {
+  font-size: var(--t-2);
+  line-height: 1.45;
 }

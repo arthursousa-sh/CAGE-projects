@@ -14,6 +14,7 @@
 import { t, type MessageKey } from '../../i18n';
 import { methodName } from '../../i18n/content';
 import { Portrait } from '../portrait/Portrait';
+import { Tag } from './Tag';
 import type { LedgerEntry } from '../../career/ledger';
 import styles from './Ledger.module.css';
 
@@ -49,7 +50,7 @@ export function Ledger({ entries, limit }: LedgerProps) {
             {/* The opponent's face as it was, from the stored FaceCode. No wear
                 is applied: wear is derived from a career's own history (§15.4)
                 and this is somebody else's career. */}
-            <Portrait face={summary.opponentFaceCode} size="32px" />
+            <Portrait face={summary.opponentFaceCode} size="44px" />
           </span>
           <span class={styles.who}>
             <span class={styles.name}>{summary.opponentName}</span>
@@ -59,6 +60,9 @@ export function Ledger({ entries, limit }: LedgerProps) {
             <span class={styles.method}>
               {methodName(summary.method)} · {t('app.ledger.round', { n: summary.endRound })}
             </span>
+            {summary.stakes && summary.stakes !== 'regular' && (
+              <Tag tone={summary.title === 'won' || summary.title === 'defended' ? 'gold' : 'plain'}>{t(`content.stakes.${summary.stakes}`)}</Tag>
+            )}
           </span>
           {summary.headline && <span class={styles.headline}>{summary.headline}</span>}
         </li>

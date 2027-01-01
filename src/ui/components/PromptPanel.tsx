@@ -3,12 +3,14 @@
 // (keyed by its index) so a choice never carries over to the next.
 
 import { useState } from 'preact/hooks';
+import { gestureEase, isStudied } from '../../career/prep';
+import type { Tendency } from '../../career/identity';
 import { actions } from '../../content';
 import { actionById } from '../../engine';
-import type { Attributes, FightEvent, PromptInput } from '../../engine/types';
+import type { Fighter, FightEvent, PromptInput } from '../../engine/types';
 import { actionChip } from '../../fight/chips';
 import { qteSpec } from '../../fight/qte';
-import { t, type MessageKey } from '../../i18n';
+import { t, tn, type MessageKey } from '../../i18n';
 import { actionName } from '../../i18n/content';
 import { useCageStore } from '../../state/store';
 import { GesturePad } from '../gestures/GesturePad';
@@ -19,16 +21,21 @@ import styles from './FightSheet.module.css';
 interface PromptPanelProps {
   /** The prompt as the engine posed it: unanswered, so `action` is the plan's. */
   prompt: Extract<FightEvent, { t: 'prompt' }>;
-  player: Attributes;
-  opponent: Attributes;
+  player: Fighter;
+  opponent: Fighter;
   boutSeed: string;
+  /** M10: how well the camp studied this man, and what there was to see. */
+  prep: number;
+  tendencies: readonly Tendency[];
+  /** M11: signature moves still unspent tonight. */
+  signatureLeft: number;
   onResolve: (input: PromptInput) => void;
   onAuto: () => void;
   onSkip: () => void;
 }
 
 export function PromptPanel({
-  prompt, player, opponent, boutSeed, onResolve, onAuto, onSkip,
+  prompt, player, opponent, boutSeed, prep, tendencies, signatureLeft, onResolve, onAuto, onSkip,
 }: PromptPanelProps) {
   // Loop 9.16: decided once, when the action is picked, so marking the tip seen
   // cannot narrow the window under the player's thumb.
@@ -36,6 +43,7 @@ export function PromptPanel({
   const seenTips = useCageStore((s) => s.settings.seenTips);
   const markTipSeen = useCageStore((s) => s.markTipSeen);
   const situation = t(`prompts.situation.${prompt.situation}`);
+  const studied = isStudied(prep, tendencies, prompt.situation);
 
   function choose(id: string) {
     // An action with nothing to execute resolves at the engine's own odds.
@@ -48,7 +56,8 @@ export function PromptPanel({
     const { id, firstTime } = chosen;
     const action = actionById(id);
     const spec = qteSpec({
-      action, player, opponent, self: prompt.self, firstTime,
+      action, player: player.attributes, opponent: opponent.attributes, self: prompt.self, firstTime,
+      ease: gestureEase({ prep, tendencies, situation: prompt.situation, signature: action.signature !== undefined, player }),
       seed: `${boutSeed}:prompt:${prompt.index}`,
     });
     return (
@@ -62,6 +71,7 @@ export function PromptPanel({
       >
         {/* Skip sits above the pad, away from a thumb that is tapping. */}
         <SheetFooter onSkip={onSkip} />
+        {studied && <p class={styles.studied}>{t('prompts.studied')}</p>}
         <GesturePad
           spec={spec}
           autoFocus
@@ -86,12 +96,16 @@ export function PromptPanel({
     >
       <div class={`${styles.cards} ${styles.rows}`}>
         {actions
-          .filter((action) => action.situation === prompt.situation)
+          .filter((action) => action.situation === prompt.situation
+            // A signature is only offered when the engine says it can answer.
+            && (action.signature === undefined || (prompt.signature === true && action.id === player.signature)))
           .map((action) => (
             <ChoiceCard
               key={action.id}
               label={actionName(action.id)}
               consequence={actionChip(action)}
+              recommended={action.signature !== undefined}
+              flag={`${t('prompts.signature')} · ${tn('prompts.signature.left', signatureLeft)}`}
               onChoose={() => choose(action.id)}
             />
           ))}

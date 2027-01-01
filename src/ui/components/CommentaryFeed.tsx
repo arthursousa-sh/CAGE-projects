@@ -21,12 +21,10 @@
 // whole.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { MS_PER_CHARACTER } from '../../fight/hud';
 import { t } from '../../i18n';
 import type { Voice } from '../../narration/types';
 import styles from './CommentaryFeed.module.css';
-
-/** §16.6's reveal rate. The beat interval is built from the same constant. */
-export const MS_PER_CHARACTER = 26;
 
 /** One line the feed can show. A projection of NarratedLine, not the thing itself. */
 export interface FeedLine {
@@ -47,11 +45,13 @@ interface CommentaryFeedProps {
    * has somewhere to land.
    */
   reduceMotion?: boolean;
+  /** A decision is open below: only the line that set it up, and no reserve. */
+  compact?: boolean;
 }
 
 const WINDOW = 3;
 
-export function CommentaryFeed({ lines, reduceMotion }: CommentaryFeedProps) {
+export function CommentaryFeed({ lines, reduceMotion, compact }: CommentaryFeedProps) {
   const current = lines.length > 0 ? lines[lines.length - 1] : null;
   const [revealedChars, setRevealedChars] = useState(current?.text.length ?? 0);
   const frameRef = useRef<number | null>(null);
@@ -92,7 +92,7 @@ export function CommentaryFeed({ lines, reduceMotion }: CommentaryFeedProps) {
   }
 
   return (
-    <div class={styles.root} role="log" aria-live="polite" aria-label={t('fight.commentary')}>
+    <div class={`${styles.root}${compact ? ` ${styles.compact}` : ''}`} role="log" aria-live="polite" aria-label={t('fight.commentary')}>
       {window.map((line, row) => {
         const isCurrent = row === WINDOW - 1;
         const text = !line

@@ -105,6 +105,7 @@
 // submission ATTEMPTS are rare (0.05 per bout in the engine); that is not a
 // narration problem, and §16.6 requires its 10 lines regardless.
 
+import { roundsFor } from '../engine/tier';
 import type { FightResult, FightTier } from '../engine/types';
 import type { BeatKind } from './types';
 
@@ -380,6 +381,7 @@ export function extractBeats(result: FightResult, tier: FightTier = 'main'): Bea
       opponentHurt: knockdownsLastRound.b > 0,
       workCut: tacticId === null,
       planSwitch: planSwitchRound === round,
+      last: round === roundsFor(tier),
     });
   };
 
@@ -488,7 +490,9 @@ export function extractBeats(result: FightResult, tier: FightTier = 'main'): Bea
         // the decision and not the decision itself; the outcome closes on the
         // prompt event, and the consequences (a takedown, a submission) belong
         // to the beats after it. `index` is what the screen and resume key on.
-        push('promptSetup', round, i - 1, { situation: event.situation, tier, index: event.index });
+        push('promptSetup', round, i - 1, {
+          situation: event.situation, tier, index: event.index, signature: event.signature === true,
+        });
         push('promptOutcome', round, i, {
           situation: event.situation,
           action: event.action,
@@ -579,6 +583,7 @@ export function extractBeats(result: FightResult, tier: FightTier = 'main'): Bea
     push('decision', result.endRound, result.events.length - 1, {
       verdict: result.method,
       draw: result.winnerId === null,
+      winner: result.winnerId === null ? 'none' : sideOf(result.winnerId),
     });
   }
 

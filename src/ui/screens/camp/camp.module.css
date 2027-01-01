@@ -1,0 +1,216 @@
+.booking {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+
+.bars,
+.results {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+}
+
+.results {
+  margin-bottom: var(--sp-5);
+}
+
+.plan {
+  margin-bottom: var(--sp-5);
+}
+
+.planHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: var(--sp-2);
+}
+
+.planHead h2,
+.cardsTitle {
+  font-size: var(--t-4);
+}
+
+.cardsTitle {
+  margin-bottom: var(--sp-2);
+}
+
+.used {
+  font-family: var(--font-mono);
+  font-size: var(--t-2);
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--sp-2);
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 56px;
+  border: 2px dashed var(--hairline);
+  font-size: 1.1rem;
+}
+
+.filled {
+  border: 2px solid var(--action);
+  background: var(--action);
+  color: var(--action-text);
+  animation: drop var(--dur-base) var(--ease);
+}
+
+@keyframes drop {
+  from {
+    transform: translateY(-10px) scale(1.08);
+    opacity: 0;
+  }
+}
+
+.quick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-5);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 92px;
+  padding: var(--sp-3);
+  border: 1px solid var(--hairline);
+  border-bottom-width: 3px;
+  text-align: left;
+  transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+@media (hover: hover) {
+  .card:not(:disabled):hover {
+    border-color: var(--action);
+  }
+}
+
+.card:not(:disabled):active {
+  transform: translateY(2px);
+}
+
+.card:disabled {
+  cursor: default;
+  border-style: dashed;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--font-display);
+  font-size: var(--t-3);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+}
+
+.count {
+  margin-left: auto;
+  min-width: 24px;
+  padding: 2px 6px;
+  background: var(--action);
+  color: var(--action-text);
+  font-family: var(--font-mono);
+  font-size: var(--t-2);
+  text-align: center;
+}
+
+.effects {
+  display: grid;
+  font-size: var(--t-1);
+  line-height: 1.35;
+  color: var(--text-soft);
+}
+
+.status {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.injury {
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-warn);
+}
+
+.sparring,
+.scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+}
+
+.sparring {
+  margin-bottom: var(--sp-4);
+}
+
+.dues {
+  margin-bottom: var(--sp-4);
+  color: var(--text-soft);
+}
+
+.billing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 var(--sp-5);
+  font-family: var(--font-mono);
+}
+
+.plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.drill {
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-4);
+}
+
+.drill > :global([data-gesture]) {
+  width: 100%;
+}
+
+.drillText {
+  font-size: var(--t-4);
+  text-align: center;
+}
+
+.verdict {
+  min-height: 96px;
+  font-family: var(--font-display);
+  font-size: var(--t-6);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-soft);
+  animation: drop var(--dur-base) var(--ease);
+}
+
+.landed {
+  color: var(--mark-alt);
+}

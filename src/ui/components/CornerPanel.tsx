@@ -7,11 +7,12 @@
 // player's language.
 
 import { useState } from 'preact/hooks';
-import { gamePlans } from '../../content';
-import type { GamePlanId, TacticId } from '../../engine/types';
+import type { GamePlan, GamePlanId, TacticId } from '../../engine/types';
 import { t } from '../../i18n';
 import { CORNER_TACTICS, type CornerAdvice } from '../../narration/corner';
 import { Button } from './Button';
+import { CAST_SHIRTS } from '../../career/cast';
+import { Portrait } from '../portrait/Portrait';
 import { ChoiceCard } from './ChoiceCard';
 import { FightSheet, SheetFooter } from './FightSheet';
 import styles from './FightSheet.module.css';
@@ -23,9 +24,12 @@ interface CornerPanelProps {
   /** Absent when the career has no coach: plain cards, no recommendation. */
   advice: CornerAdvice | null;
   coachName?: string;
+  coachFace?: string;
   cutLevel: number;
   /** The game plan in force for `round`. */
   plan: GamePlanId;
+  /** The plans this camp opened (career/prep.ts). */
+  plans: readonly GamePlan[];
   /** What "Automático" calls. */
   autoTactic: TacticId;
   onTactic: (tactic: TacticId) => void;
@@ -36,7 +40,7 @@ interface CornerPanelProps {
 }
 
 export function CornerPanel({
-  fighterName, round, advice, coachName, cutLevel, plan, autoTactic,
+  fighterName, round, advice, coachName, coachFace, cutLevel, plan, plans, autoTactic,
   onTactic, onWorkCut, onPlan, onAuto, onSkip,
 }: CornerPanelProps) {
   const [workingCut, setWorkingCut] = useState(false);
@@ -55,6 +59,7 @@ export function CornerPanel({
         : t('prompts.corner.eyebrow', { round })}
       title={t('prompts.corner.title', { name: fighterName })}
       round={round}
+      portrait={coachFace && <Portrait face={coachFace} size="56px" shirt={CAST_SHIRTS.coach} expression="focused" />}
     >
       {cutLevel > 0 && (
         <div class={styles.row}>
@@ -93,7 +98,7 @@ export function CornerPanel({
         </Button>
         {changingPlan && (
           <div class={styles.cards}>
-            {gamePlans.filter((option) => option.id !== plan).map((option) => (
+            {plans.filter((option) => option.id !== plan).map((option) => (
               <ChoiceCard
                 key={option.id}
                 label={t(`prompts.plan.${option.id}.name`)}

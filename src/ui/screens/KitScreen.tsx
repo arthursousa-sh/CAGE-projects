@@ -12,12 +12,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Fighter, FightRecord } from '../../engine/types';
 import { mulberry32 } from '../../engine/rng';
-import { BudgetSplit, type BudgetPillar } from '../components/BudgetSplit';
 import { Button } from '../components/Button';
-import { FighterIdentity } from '../components/FighterIdentity';
 import { FlagChip } from '../components/FlagChip';
 import { FormRow } from '../components/FormRow';
-import { Meter } from '../components/Meter';
+import { Bar } from '../components/Bar';
+import { Belt } from '../components/Belt';
+import { Options } from '../components/Options';
+import { Tag } from '../components/Tag';
 import { Plate } from '../components/Plate';
 import { ScenePlate } from '../components/ScenePlate';
 import { SCENE_PLATES } from '../sprite/scenePlates';
@@ -69,14 +70,6 @@ function kitFighter(
 // against a plain one rather than "record present vs absent".
 // Loop 7.6: and one of the two carries a nickname, because ~35% of fighters do
 // not (§16.5) — both states have to be looked at side by side.
-const KIT_PLAYER = kitFighter(
-  'Wanderlei Nascimento', 'Brazil', 'striker', '431203201750',
-  { wins: 12, losses: 3, draws: 0, noContests: 1 },
-  'Riverside Undertow',
-);
-const KIT_OPPONENT = kitFighter('Kamil Wisniewski', 'Poland', 'wrestler', '213031423102', {
-  wins: 19, losses: 6, draws: 1, noContests: 0,
-});
 
 // --- Loop 6.6's wear demonstration: one FaceCode, three points in a career.
 // This is the loop's own screenshot verify — "the same FaceCode at debut,
@@ -110,13 +103,6 @@ function wearFixtureSummary(overrides: Partial<FightSummary>): FightSummary {
   };
 }
 
-const BUDGET_PILLARS: BudgetPillar[] = [
-  { id: 'training', label: 'Training' },
-  { id: 'weightManagement', label: 'Weight management' },
-  { id: 'rest', label: 'Rest' },
-  { id: 'life', label: 'Life' },
-];
-const BUDGET_TOTAL = 10;
 
 const WEAR_MID_RECORD = { wins: 4, losses: 2, draws: 0, noContests: 0 };
 const WEAR_BRUTAL_RECORD = { wins: 9, losses: 6, draws: 0, noContests: 0 };
@@ -167,34 +153,26 @@ const FACE_GRID = Array.from({ length: 24 }, (_, i) =>
 );
 
 /** The identical prop set both registers are handed. */
-function KitBody({
-  sweep,
-  budgetAllocation,
-  setBudgetAllocation,
-}: {
-  sweep: number;
-  budgetAllocation: Record<string, number>;
-  setBudgetAllocation: (next: Record<string, number>) => void;
-}) {
+function KitBody({ sweep }: { sweep: number }) {
   return (
     <>
       <Sheet title="Meters" caption="same props, both registers">
-        <Meter label="Health" value={82} />
-        <Meter label="Stamina" value={41} />
-        <Meter label="Rocked" value={17} tone="warn" />
+        <Bar label="Health" value={82} />
+        <Bar label="Stamina" value={41} />
+        <Bar label="Rocked" value={17} tone="warn" />
         {/* The jitter check: a meter counting 0 → 100. The value column is mono and
             tabular with a reserved width, so its left edge must not move. */}
         <div id="kit-sweep">
-          <Meter label="Sweep" value={sweep} />
+          <Bar label="Sweep" value={sweep} />
         </div>
       </Sheet>
 
       <Sheet title="Corners" caption="red is always the player">
         <div class="corner-red">
-          <Meter label="Player health" value={64} />
+          <Bar label="Player health" value={64} />
         </div>
         <div class="corner-blue">
-          <Meter label="Opponent health" value={64} />
+          <Bar label="Opponent health" value={64} />
         </div>
       </Sheet>
 
@@ -209,14 +187,6 @@ function KitBody({
         </div>
       </Sheet>
 
-      <Sheet title="Budget split" caption={`${BUDGET_TOTAL} to split`}>
-        <BudgetSplit
-          budget={BUDGET_TOTAL}
-          pillars={BUDGET_PILLARS}
-          value={budgetAllocation}
-          onChange={setBudgetAllocation}
-        />
-      </Sheet>
 
       <Sheet variant="carbon" title="Carbon copy" caption="second sheet">
         <FormRow label="Record" value="12-3-0" />
@@ -254,13 +224,15 @@ function KitBody({
         </div>
       </Sheet>
 
-      <Sheet title="Fighter identity" caption="both corners, record on the fighter">
-        {/* Loop 7.4: the record rides on Fighter, so the player and a generated
-            opponent render through the identical path. Red carries a no-contest,
-            blue does not — the two formatRecord branches, side by side. */}
-        <FighterIdentity fighter={KIT_PLAYER} corner="red" />
-        <FighterIdentity fighter={KIT_OPPONENT} corner="blue" />
-        <FighterIdentity fighter={KIT_OPPONENT} compact />
+      <Sheet title="Tags, picks and the belt">
+        <div class={styles.row}>
+          <Tag>Plain</Tag><Tag tone="good">Good</Tag><Tag tone="bad">Bad</Tag><Tag tone="gold">Gold</Tag><Tag tone="hot">Hot</Tag>
+        </div>
+        <Options
+          label="Options" value="a" onPick={() => {}}
+          options={[{ id: 'a', label: 'Picked', hint: 'With a sentence', flag: 'Suggested' }, { id: 'b', label: 'Not picked' }]}
+        />
+        <Belt />
       </Sheet>
 
       <Sheet title="Portraits" caption="24 seeded faces — no two identical">
@@ -307,7 +279,7 @@ function KitBody({
           Fight night sets the class once per side; so does this. */}
       <div class="corner-red">
         <Plate eyebrow="Red corner" title="Riko Tanaka" corner>
-          <Meter label="Health" value={73} />
+          <Bar label="Health" value={73} />
         </Plate>
       </div>
     </>
@@ -355,12 +327,6 @@ function GestureKit() {
 
 export function KitScreen() {
   const [sweep, setSweep] = useState(0);
-  const [budgetAllocation, setBudgetAllocation] = useState<Record<string, number>>({
-    training: 4,
-    weightManagement: 2,
-    rest: 1,
-    life: 0,
-  });
 
   // Drive the sweep meter continuously so a screenshot at any moment catches it
   // mid-count. Values are chosen to cross every digit-width boundary (1, 2 and 3
@@ -393,7 +359,7 @@ export function KitScreen() {
           // state leak it exists to catch.
           noStamp
         >
-          <KitBody sweep={sweep} budgetAllocation={budgetAllocation} setBudgetAllocation={setBudgetAllocation} />
+          <KitBody sweep={sweep} />
         </Screen>
       ))}
       <GestureKit />

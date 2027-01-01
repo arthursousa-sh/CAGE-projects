@@ -1,178 +1,99 @@
-// AftermathScreen.tsx — Loop 8.6 (§16.3 row 12): what the fight cost and what
-// it bought, given the full treatment Loop 7.16 deferred.
+// AftermathScreen.tsx — §16.3 row 12: what the fight cost and what it bought.
 //
-// 7.16 built the minimum that closed the loop — hub -> offer -> fight night ->
-// aftermath -> hub, by clicking — and said so in its own header: "Loop 8.6 is
-// the loop that gives it the full treatment: §15.7's counting numbers, the
-// ledger entry, and any gym-move offer." This is that loop, and all three are
-// here.
-//
-// ---------------------------------------------------------------------------
-// "No recomputation, no drift"
-// ---------------------------------------------------------------------------
-//
-// Loop 8.6's verify is that "every value on the aftermath screen matches the
-// store after `applyAftermath`". The way this screen keeps that is by computing
-// NOTHING. Every number below is read straight off `lastAftermath`, which
-// `finishBout` filled from the career `applyAftermath` returned, in the same
-// handler, before the career moved on. The ledger row is `after.fightHistory`'s
-// last entry rather than a second rendering of the same fight; the purse is the
-// difference the store actually took; the ranking pair is the before and after
-// the store actually held.
-//
-// The alternative — deriving these here from `career` — is the drift bug the
-// verify is named for: `career.hype` is the hype AFTER, and there is no memory
-// anywhere of what it was before, so a screen that recomputed would have to
-// invent the delta it was supposed to be reporting.
-//
-// ---------------------------------------------------------------------------
-// The register hand-back
-// ---------------------------------------------------------------------------
-//
-// §16.3 row 12 is the only row in the table with an ARROW in its register
-// column: `[Broadcast -> File]`. The bout ends in the arena and the
-// consequences are filed. Until this loop the screen simply rendered as File —
-// a cut, with the boundary §15.7's walkout exists to dramatise crossed
-// invisibly on the way back. It now mounts in Broadcast and moves to File after
-// a beat, and `Screen`'s root carries the transition that makes that legible.
-//
-// Reduced motion cuts to the end state on both halves: the numbers render final
-// (CountUp) and the register transition collapses to ~0 through index.css's
-// global rule. Nothing here is a slowed-down version of itself.
+// It computes NOTHING. Every number is read off `lastAftermath`, which
+// `buildAftermath` filled in the same call that changed the career, so the
+// screen and the career cannot disagree. The register hands back: the bout ends
+// in the arena, and after a beat the consequences are filed on paper.
 
 import { useEffect, useState } from 'preact/hooks';
-import { balance } from '../../content';
-import { acceptGymMove } from '../../career/gym';
+import { acceptGymMove, resolveGym } from '../../career/gym';
+import { gearOf } from '../../career/persona';
 import { retirementBeat, retirementReason } from '../../career/retirement';
-import { t, formatMoney, formatNumber, type MessageKey } from '../../i18n';
-import { bodyPartName, methodName } from '../../i18n/content';
-import { useCageStore } from '../../state/store';
+import { sponsorById } from '../../career/sponsors';
+import { fightsOnRecord } from '../../career/length';
+import { balance } from '../../content';
+import { formatMoney, formatNumber, t, tn, type MessageKey } from '../../i18n';
+import { bodyPartName, methodName, divisionName, specialtyName, sponsorName } from '../../i18n/content';
+import { useCageStore, type AftermathReport } from '../../state/store';
 import { HUB_ROUTE, LADDER_ROUTE } from '../../routes';
+import { Belt } from '../components/Belt';
 import { Button } from '../components/Button';
 import { CountUp } from '../components/CountUp';
 import { FormRow } from '../components/FormRow';
-import { Ledger } from '../components/Ledger';
+import { LinkButton } from '../components/LinkButton';
+import { NextStep } from '../components/NextStep';
+import { Person } from '../components/Person';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
-import { prefersReducedMotion } from '../components/Walkout';
+import { Tip } from '../components/Tip';
+import type { Expression } from '../portrait/draw';
+import { Portrait } from '../portrait/Portrait';
+import { faceWear } from '../portrait/wear';
+import { prefersReducedMotion } from '../prefs';
+import { play } from '../sound/play';
+import styles from './AftermathScreen.module.css';
 
-const OUTCOME_LABEL: Record<'win' | 'loss' | 'draw', MessageKey> = {
-  win: 'aftermath.outcome.win',
-  loss: 'aftermath.outcome.loss',
-  draw: 'aftermath.outcome.draw',
-};
-
-/** How long the screen stays in the Broadcast register before filing itself.
- *  Short enough to read as a hand-off rather than a pause. */
-const HANDBACK_MS = 600;
+/** Long enough to read as a hand-off, short enough not to be a wait. */
+const HANDBACK_MS = 900;
 
 const money = (value: number) => formatMoney(Math.round(value));
+const MOOD: Record<AftermathReport['outcome'], Expression> = { win: 'victorious', loss: 'hurt', draw: 'gassed' };
 
-/**
- * The ranking row, as a player reads it — 1 is the top, so "up" is a smaller
- * number and the words have to say so or the arrow lies.
- *
- * Loop 8.6 adds the fourth case, and it is the one the ladder screen found:
- * `nextRanking` now returns null for a fighter who loses off the bottom rung,
- * so "fell out of the rankings" is a real outcome rather than an impossible
- * one. Before this loop that fighter silently became #17 on a fifteen-rung
- * ladder and this row printed it without blinking.
- */
+/** A bar and how far it has come: "26 (+12)", right at every frame of the count. */
+const moving = (before: number) => (value: number): string => {
+  const by = value - Math.round(before);
+  return by === 0
+    ? formatNumber(value)
+    : t('aftermath.delta', { value: formatNumber(value), delta: `${by > 0 ? '+' : '\u2212'}${formatNumber(Math.abs(by))}` });
+};
+
+/** 1 is the top, so "up" is a smaller number and the words have to say so. */
 function rankingLine(before: number | null, after: number | null): string {
-  if (before === null && after === null) return t('aftermath.ranking.unranked');
-  if (before === null) return t('aftermath.ranking.entered', { after: formatNumber(after as number) });
-  if (after === null) return t('aftermath.ranking.out', { before: formatNumber(before) });
-  if (after === before) return t('aftermath.ranking.same', { after: formatNumber(after) });
-  return t('aftermath.ranking.moved', { before: formatNumber(before), after: formatNumber(after) });
+  if (after === null) return before === null ? t('aftermath.ranking.unranked') : t('aftermath.ranking.out', { before: formatNumber(before) });
+  if (before === null) return t('aftermath.ranking.entered', { after: formatNumber(after) });
+  return after === before
+    ? t('aftermath.ranking.same', { after: formatNumber(after) })
+    : t('aftermath.ranking.moved', { before: formatNumber(before), after: formatNumber(after) });
 }
 
 export function AftermathScreen() {
   const report = useCageStore((state) => state.lastAftermath);
   const career = useCageStore((state) => state.career);
   const setCareer = useCageStore((state) => state.setCareer);
-  const retired = career.retired;
-
-  // The hand-back. Starts in Broadcast unless the player has asked for reduced
-  // motion, in which case the end state IS the first frame (§15.7).
   const [filed, setFiled] = useState(() => prefersReducedMotion());
-  const [gymRefusal, setGymRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  // Who spoke up is fixed when the screen opens: taking a gym move changes the
+  // coach, and the old one does not stop having said it.
+  const [spoke] = useState(career);
 
   useEffect(() => {
+    if (!report) return;
+    play(report.title === 'won' || report.title === 'defended' ? 'roar' : report.outcome === 'win' ? 'cheer' : report.outcome === 'loss' ? 'bad' : 'bell');
     if (filed) return;
-    const timer = setTimeout(() => setFiled(true), HANDBACK_MS);
-    return () => clearTimeout(timer);
-  }, [filed]);
+    const timer = window.setTimeout(() => { setFiled(true); play('cash'); }, HANDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
-  // Loop 8.1: the redirect that used to live here is gone. `resolveRoute` reads
-  // `hasAftermath` and never routes here without one, so the screen no longer
-  // renders once and then corrects itself.
-  //
-  // The branch below stays as the empty state §16.3 asks every screen for: it is
-  // what a direct render shows, not a navigation.
-  if (!report) {
-    return (
-      <Screen register="file" id="aftermath-screen" title={t('aftermath.title')}>
-        <Sheet>
-          <p>{t('aftermath.empty')}</p>
-          <a href={`#${HUB_ROUTE}`}><Button variant="primary">{t('common.backToFile')}</Button></a>
-        </Sheet>
-      </Screen>
-    );
-  }
+  const player = career.player;
+  if (!report || !player) return null;
 
-  const opponent = report.opponentNickname
-    ? `${report.opponentName} “${report.opponentNickname}”`
-    : report.opponentName;
+  const { gymOffer } = report;
+  // Derived from the career, not held here: it survives leaving and coming back.
+  const moved = gymOffer !== null && career.gymId === gymOffer.gym.id;
+  const retirement = career.retired ? retirementReason(career, balance) : null;
+  const how = t('aftermath.how', { method: methodName(report.method), round: formatNumber(report.endRound) });
+  const division = divisionName(player.weightClass);
+  const beltLine = report.title && t(`aftermath.title.${report.title}` as MessageKey, { division, name: report.opponentName });
 
-  const offer = report.gymOffer;
-
-  /**
-   * Has the move already been taken?
-   *
-   * DERIVED from the career, not held in component state, and the difference is
-   * a bug the review caught. `gymTaken` was a `useState(false)`, so leaving for
-   * `#/ladder` and pressing Back remounted the screen with it reset — and the
-   * same gym was pitched again, at the same sign-on fee, with an "In the bank"
-   * figure already reduced by the fee it was asking for. Clicking then produced
-   * "You already train there." (Measured: bank 58,525 -> 55,951, re-pitched,
-   * refused.)
-   *
-   * `career.gymId` is the fact, it survives the remount because it is career
-   * state, and `acceptGymMove` refuses on exactly this comparison — so reading
-   * it here is the same question the accept path asks, rather than a second
-   * answer that can fall out of step with it.
-   */
-  const gymTaken = offer !== null && career.gymId === offer.gym.id;
-
-  /**
-   * Loop 8.7: why the run ended, derived from the career the bout just wrote.
-   *
-   * Not carried on `AftermathReport`, though everything else on this screen is.
-   * The report exists for values that are UNRECOVERABLE once the career has
-   * moved on — the hype it used to be, the ranking it used to be. The reason is
-   * not one of those: the record and `condition.health` that produced it are
-   * still sitting on the retired fighter and will never change again. Putting a
-   * derivable fact in session state is the `gymTaken` bug the post-8.6 review
-   * removed from this very file.
-   */
-  const retirement = retired ? retirementReason(career, balance) : null;
-  const record = career.player?.record;
-  const fightsOnRecord = record ? record.wins + record.losses + record.draws : 0;
-
-  /**
-   * Take the move. `acceptGymMove` is pure and returns a refusal rather than
-   * throwing, and §16.8 asks for "a reason surfaced rather than a dead button" —
-   * so the button stays live and says why when it cannot be taken, which is the
-   * only way a player learns that the fee is the thing standing in their way.
-   */
   function takeGymOffer() {
-    if (!offer) return;
-    const result = acceptGymMove(career, offer);
+    if (!gymOffer) return;
+    const result = acceptGymMove(career, gymOffer);
     if (!result.ok) {
-      setGymRefusal(result.message);
+      setRefusal(result.message);
       return;
     }
+    play('stamp');
     setCareer(result.career);
   }
 
@@ -180,112 +101,87 @@ export function AftermathScreen() {
     <Screen
       register={filed ? 'file' : 'broadcast'}
       id="aftermath-screen"
-      eyebrow={t('aftermath.eyebrow')}
-      title={t(OUTCOME_LABEL[report.outcome])}
-      plate="medical"
+      eyebrow={report.stakes === 'regular' ? how : t('aftermath.eyebrow', { stakes: t(`content.stakes.${report.stakes}`), how })}
+      title={t(`aftermath.outcome.${report.outcome}`)}
+      back={{ href: HUB_ROUTE, label: t('app.back.career') }}
+      action={<NextStep />}
     >
-      <Sheet title={t('aftermath.result.title')}>
-        <FormRow label={t('aftermath.opponent')} value={opponent} prose />
-        <FormRow
-          label={t('aftermath.method')}
-          value={t('aftermath.methodValue', { method: methodName(report.method), n: report.endRound })}
-          prose
+      <div class={styles.hero} data-outcome={report.outcome}>
+        <Portrait
+          face={player.face} crop="bust" size="148px" stance={player.stance} gear={gearOf(player)}
+          expression={MOOD[report.outcome]} wear={faceWear(player, player.record, career.fightHistory)}
         />
-        {/* §15.7: "numbers count up on aftermath". The purse counts from zero
-            because it is an amount earned rather than a value that moved; hype
-            and the bank count from where they were, because those are moves. */}
-        <FormRow label={t('hub.purse')} value={<CountUp from={0} to={report.purseEarned} format={money} />} />
-        <FormRow
-          label={t('hub.hype')}
-          value={<CountUp from={report.hypeBefore} to={report.hypeAfter} format={formatNumber} />}
-        />
-        <FormRow label={t('hub.ranking')} value={rankingLine(report.rankingBefore, report.rankingAfter)} prose />
-        <FormRow
-          label={t('aftermath.injuries')}
-          prose
-          value={
-            report.injuries.length === 0
-              ? t('common.none')
-              : report.injuries
-                  .map((injury) =>
-                    t('aftermath.injury', { part: bodyPartName(injury.bodyPart), severity: injury.severity }),
-                  )
-                  .join(', ')
-          }
-        />
-        {/* Loop 8.7 (§8.3): what the night took out of the fighter, counting
-            DOWN — the one number on this screen that is worse than it was, and
-            the one the retirement floor reads. It counts from the value before
-            rather than from zero for the same reason hype does: this is a move,
-            not an amount earned. */}
-        <FormRow
-          label={t('hub.condition')}
-          value={<CountUp from={report.healthBefore} to={report.healthAfter} format={formatNumber} />}
-        />
-      </Sheet>
+        <div>
+          <p class={styles.versus}>{t('aftermath.versus', { name: report.opponentName })}</p>
+          {report.ledgerEntry.summary.headline && <p class={styles.headline}>{report.ledgerEntry.summary.headline}</p>}
+        </div>
+      </div>
 
-      {/* §16.3 row 12's "the ledger entry" — the row that was just filed, in the
-          same component the hub and the career card render it in, from the same
-          `LedgerEntry` the store holds. One fight, so no `limit` is needed. */}
-      <Sheet variant="carbon" title={t('aftermath.filed.title')}>
-        <Ledger entries={[report.ledgerEntry]} />
-      </Sheet>
-
-      {/* §16.3 row 12's "any gym-move offer", and §16.8's move made at the one
-          moment in a career it fits: just paid, no camp under way. `gymMoveOffer`
-          has existed since Loop 7.9 and nothing had ever called it. */}
-      {offer && !retired && !gymTaken && (
-        <Sheet title={t('aftermath.gym.title')}>
-          <p>{t('aftermath.gym.pitch', { gym: offer.gym.name, coach: offer.coach.name })}</p>
-          <FormRow label={t('aftermath.gym.reputation')} value={formatNumber(offer.gym.reputation)} />
-          <FormRow label={t('aftermath.gym.dues')} value={money(offer.gym.dues)} />
-          <FormRow label={t('aftermath.gym.fee')} value={money(offer.cost)} />
-          <FormRow label={t('aftermath.gym.bank')} value={money(career.purse)} />
-          {gymRefusal && <p>{gymRefusal}</p>}
-          <Button variant="primary" onClick={takeGymOffer}>{t('aftermath.gym.take')}</Button>
-        </Sheet>
-      )}
-
-      {gymTaken && (
-        <Sheet title={t('aftermath.gym.title')}>
-          <p>{t('aftermath.gym.taken', { gym: offer?.gym.name ?? '' })}</p>
-        </Sheet>
-      )}
-
-      {/* Loop 8.7: THE RETIREMENT BEAT (§8.5).
-          §16.3's table has no `#/retire` row and this loop does not add one — the
-          beat belongs to the moment the career ended rather than to a screen of
-          its own, and row 12 already names the destination ("-> card if
-          retired"). So the last thing the Broadcast says before it files the
-          career is why there will not be another one, in `career/retirement.ts`'s
-          words rather than this screen's: the card reads the same sentence off
-          the same function, so what the player is told at the end of the run and
-          what the artifact says about it cannot drift apart.
-          Before this, a career ended on one hard-coded sentence that was true of
-          every career and an account of none of them. */}
-      {retired && retirement && (
-        <Sheet title={t('aftermath.career.title')}>
-          <Stamp>{t('aftermath.retired')}</Stamp>
-          <p id="retirement-beat">{retirementBeat(retirement, fightsOnRecord)}</p>
-          <a href="#/card"><Button variant="primary">{t('aftermath.viewCard')}</Button></a>{' '}
-          {/* Row 12's "-> hub" holds for a retired career too. The card is the
-              primary because it is what the run was for, but a finished career
-              still has a file, a ladder position and a ledger on the hub, and
-              leaving the card as the only exit made the end of a run narrower
-              than the game behind it. */}
-          <a href={`#${HUB_ROUTE}`}><Button variant="ghost">{t('common.backToFile')}</Button></a>
-        </Sheet>
-      )}
-
-      {!retired && (
-        <div style={{ display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
-          <a href={`#${HUB_ROUTE}`}><Button variant="primary">{t('common.backToFile')}</Button></a>
-          {/* The ranking moved on this screen; the ladder is where that move has
-              a scale. Named here rather than only on the hub because this is the
-              moment the player cares where they stand. */}
-          <a href={`#${LADDER_ROUTE}`}><Button variant="ghost">{t('ladder.title')}</Button></a>
+      {beltLine && (
+        <div class={`${styles.belt} ${report.title === 'won' || report.title === 'defended' ? styles.mine : ''}`} data-title={report.title}>
+          <Belt />
+          <p>{beltLine}</p>
         </div>
       )}
+
+      <Tip id="aftermath">{t('tip.aftermath')}</Tip>
+
+      <Sheet>
+        <FormRow label={t('aftermath.money')} value={<CountUp from={0} to={report.purseEarned} format={money} />} />
+        {report.payouts.map((payout) => (
+          <FormRow
+            key={payout.id} label={sponsorName(payout.id)} prose={payout.amount === 0}
+            value={payout.amount > 0
+              ? money(payout.amount)
+              : t('aftermath.sponsor.nothing', { condition: t(`content.condition.${sponsorById(payout.id)?.condition ?? 'win'}`) })}
+          />
+        ))}
+        <FormRow label={t('aftermath.ranking')} value={rankingLine(report.rankingBefore, report.rankingAfter)} prose />
+        <FormRow label={t('hub.hype')} value={<CountUp from={Math.round(report.hypeBefore)} to={Math.round(report.hypeAfter)} format={moving(report.hypeBefore)} />} />
+        <FormRow label={t('hub.condition')} value={<CountUp from={Math.round(report.healthBefore)} to={Math.round(report.healthAfter)} format={moving(report.healthBefore)} />} />
+        {report.injuries.map((injury) => (
+          <FormRow
+            key={injury.id} label={t('aftermath.injuries')} prose
+            value={t('aftermath.injury', { part: bodyPartName(injury.bodyPart), weeks: tn('common.weeks', Math.ceil(injury.weeksRemaining)) })}
+          />
+        ))}
+      </Sheet>
+
+      {report.callout !== null && !career.retired && (
+        <p class={styles.callout}>{t(report.callout >= 2 ? 'aftermath.callout.2' : 'aftermath.callout.1')}</p>
+      )}
+
+      <Person
+        career={spoke} who={report.reaction.who}
+        line={t(`cast.reaction.${report.reaction.who}.${report.reaction.outcome}.${report.reaction.line}` as MessageKey)}
+      />
+
+      {gymOffer && !career.retired && (
+        <Sheet variant="carbon" title={t('aftermath.gym.title')}>
+          {moved ? <p>{t('aftermath.gym.taken', { gym: gymOffer.gym.name })}</p> : (
+            <>
+              <p>{t('aftermath.gym.pitch', { gym: gymOffer.gym.name, city: gymOffer.gym.city, coach: gymOffer.coach.name })}</p>
+              <p class={styles.now}>{t('aftermath.gym.now', { name: resolveGym(career).name, n: formatNumber(resolveGym(career).reputation) })}</p>
+              <FormRow label={t('aftermath.gym.reputation')} value={formatNumber(gymOffer.gym.reputation)} />
+              <FormRow label={t('aftermath.gym.specialty')} value={specialtyName(gymOffer.gym.specialty)} prose />
+              <FormRow label={t('aftermath.gym.dues')} value={money(gymOffer.gym.dues)} />
+              <FormRow label={t('aftermath.gym.fee')} value={money(gymOffer.cost)} />
+              <FormRow label={t('aftermath.gym.bank')} value={money(career.purse)} />
+              {refusal && <p role="alert">{refusal}</p>}
+              <Button block onClick={takeGymOffer}>{t('aftermath.gym.take')}</Button>
+            </>
+          )}
+        </Sheet>
+      )}
+
+      {retirement && (
+        <Sheet variant="medical">
+          <Stamp>{t('aftermath.retired')}</Stamp>
+          <p id="retirement-beat" class={styles.retirement}>{retirementBeat(retirement, fightsOnRecord(player))}</p>
+        </Sheet>
+      )}
+
+      <LinkButton to={LADDER_ROUTE} block>{t('aftermath.ladder')}</LinkButton>
     </Screen>
   );
 }

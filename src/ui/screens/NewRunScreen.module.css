@@ -1,0 +1,23 @@
+.replace {
+  margin-bottom: var(--sp-4);
+  padding: var(--sp-3);
+  background: var(--surface-warn);
+}
+
+.length {
+  margin-bottom: var(--sp-5);
+}
+
+.length h2 {
+  margin-bottom: var(--sp-2);
+  font-size: var(--t-4);
+}
+
+.hint {
+  margin-top: var(--sp-2);
+  color: var(--text-soft);
+}
+
+.body {
+  margin-bottom: var(--sp-3);
+}

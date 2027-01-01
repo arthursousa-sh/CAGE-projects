@@ -85,6 +85,8 @@ export interface CornerSituation {
   /** The player was knocked down in the round just finished. */
   hurt: boolean;
   opponentHurt: boolean;
+  /** The minute before the final round: three in most fights, five for a belt. */
+  last: boolean;
 }
 
 /**

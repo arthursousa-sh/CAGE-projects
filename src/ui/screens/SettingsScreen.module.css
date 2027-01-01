@@ -1,0 +1,6 @@
+/* A phone has no keys to map. */
+@media (hover: none) and (pointer: coarse) {
+  .keyboard {
+    display: none;
+  }
+}
