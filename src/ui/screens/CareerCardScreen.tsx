@@ -106,7 +106,7 @@ export function CareerCardScreen() {
 
       {retirement && (
         <Sheet variant="medical">
-          <Stamp>{t('card.status.retired')}</Stamp>
+          <Stamp tone="blue">{t('card.status.retired')}</Stamp>
           <p id="retirement-beat" class={styles.beat}>{retirementBeat(retirement, fightsOnRecord(player))}</p>
         </Sheet>
       )}

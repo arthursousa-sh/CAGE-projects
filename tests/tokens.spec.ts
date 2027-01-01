@@ -13,7 +13,7 @@
 // Vite's `?raw` is not an option here: vitest stubs CSS imports to an empty string.
 /// <reference types="node" />
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -138,6 +138,19 @@ describe('the vermilion stamp has one surface, and it is white stock (Loop 8.6)'
 
   it('is above AA on the one surface it is used on', () => {
     expect(ratio('stamp', 'paper')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('no screen puts it on a carbon or a pink sheet', () => {
+    const screens = fileURLToPath(new URL('../src/ui/screens/', import.meta.url));
+    let sheets = 0;
+    for (const file of readdirSync(screens).filter((name) => name.endsWith('.tsx'))) {
+      const source = readFileSync(screens + file, 'utf-8');
+      for (const [sheet] of source.matchAll(/<Sheet variant="(?:carbon|medical)"[\s\S]*?<\/Sheet>/g)) {
+        sheets++;
+        for (const [stamp] of sheet.matchAll(/<Stamp[^>]*>/g)) expect(stamp, file).toContain('tone="blue"');
+      }
+    }
+    expect(sheets).toBeGreaterThan(0);
   });
 });
 

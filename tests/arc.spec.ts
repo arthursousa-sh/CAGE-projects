@@ -236,6 +236,14 @@ describe('traits (DESIGN.md §4.2)', () => {
 });
 
 describe('four divisions (M13)', () => {
+  it('the engine never reads the division, so the lab gates hold in all four', () => {
+    const opponent = slateFor(base)[0].opponent;
+    const night = (id: string) => simulateFight(
+      { ...base.player!, weightClass: id }, { ...opponent, weightClass: id }, {}, mulberry32(7),
+    );
+    for (const { id } of DIVISIONS) expect(night(id)).toEqual(night(DIVISIONS[0].id));
+  });
+
   it('the build decides where a career starts, and every division gets somebody', () => {
     expect(new Set([0, 1, 2, 3, 4].map(divisionForBuild)).size).toBe(DIVISIONS.length);
     for (let build = 1; build < 5; build++) {

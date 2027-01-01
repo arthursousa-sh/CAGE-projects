@@ -176,7 +176,7 @@ export function AftermathScreen() {
 
       {retirement && (
         <Sheet variant="medical">
-          <Stamp>{t('aftermath.retired')}</Stamp>
+          <Stamp tone="blue">{t('aftermath.retired')}</Stamp>
           <p id="retirement-beat" class={styles.retirement}>{retirementBeat(retirement, fightsOnRecord(player))}</p>
         </Sheet>
       )}
